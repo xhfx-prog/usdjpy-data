@@ -1,7 +1,7 @@
 
 const REPO = "xhfx-prog/usdjpy-data";
 const ROOT = `https://raw.githubusercontent.com/${REPO}/main/data/`;
-const VERSION = "2025-11-25";
+const VERSION = "2026-11-29-weekly-session";
 const STALE_MS = 120000;
 const MAX = 2000;
 const PERIOD = {

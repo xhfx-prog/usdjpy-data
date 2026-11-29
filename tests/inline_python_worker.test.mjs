@@ -5,7 +5,7 @@ const text=readFileSync("cloudflare/worker.js","utf8");
 const a=text.indexOf("async function analysisWithFreshPython(");
 const b=text.indexOf("// Historical OHLC exclusively from GitHub.",a);
 assert.ok(a>=0 && b>a,"Inline Python integration source exists");
-const make=new Function("bundle","history","merge","count","Request","recentMinuteArchive","confirmedDaily","pack","aggregate","MAX",
+const make=new Function("bundle","history","merge","count","Request","recentMinuteArchive","confirmedDaily","pack","aggregate","MAX","completed","fxSessionOpen",
  text.slice(a,b)+"return analysisWithFreshPython;");
 const candle={datetime:"2026-11-05 23:47:00",open:"158.20",high:"158.30",low:"158.19",close:"158.25"};
 const base={symbol:"USD/JPY",latest_confirmed_1min_bar:candle.datetime,
@@ -18,7 +18,7 @@ function instantiate(pyResult){
  const engine=make(async()=>base,async()=>({values:Array(1000).fill(candle)}),
   (a,b)=>a.concat(b), (v,d)=>v??d,Request,async()=>[candle],rows=>rows,
   (interval,rows,size)=>({interval,values:rows.slice(0,size),returned_bars:Math.min(size,rows.length)}),
-  rows=>rows,2000);
+  rows=>rows,2000,rows=>rows,()=>true);
  const env={PYTHON_ANALYZER:{fetch:async request=>{
    calls.push(JSON.parse(await request.text()));
    return Response.json(pyResult);

@@ -70,6 +70,14 @@ def combine_status(old, new):
     return {"latest": history[-1], "recent_runs": history[-100:]} if history else old
 
 
+def weekday_daily(obj):
+    rows = obj.get("data", {}).get("values")
+    if isinstance(rows, list):
+        obj["data"]["values"] = [b for b in rows
+            if datetime.fromisoformat(b["datetime"]).weekday() < 5]
+    return obj
+
+
 def publish(snapshot, target):
     if not snapshot.is_dir():
         raise ValueError("Missing generated data snapshot")
@@ -90,6 +98,8 @@ def publish(snapshot, target):
                 # For manifests and reports, keep the newest complete snapshot.
                 # If neither has a comparable timestamp, leave remote untouched.
                 result = new if freshness(new) and freshness(new) > freshness(old) else old
+        if rel.as_posix() == "usdjpy_1day.json" or rel.parts[0] == "history_1day":
+            result = weekday_daily(result)
         dest.parent.mkdir(parents=True, exist_ok=True)
         encoded = json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n"
         if not dest.exists() or dest.read_text(encoding="utf-8") != encoded:
@@ -121,6 +131,8 @@ def reconcile_archives(target):
                 raise ValueError("Invalid archive partition "+str(path))
             rows=obj["data"]["values"]
             kept = rows if cutoff is None else [bar for bar in rows if bar["datetime"][:10] >= cutoff]
+            if interval == "1day":
+                kept = [bar for bar in kept if datetime.fromisoformat(bar["datetime"]).weekday() < 5]
             if not kept:
                 path.unlink()
                 continue

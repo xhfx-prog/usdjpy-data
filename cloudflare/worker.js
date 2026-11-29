@@ -42,11 +42,24 @@ function valid(b) {
     l > 0 && l <= o && o <= h && l <= c && c <= h;
 }
 
+const NY_SESSION_CLOCK = new Intl.DateTimeFormat("en-US", {timeZone:"America/New_York", weekday:"short", hour:"2-digit", hourCycle:"h23"});
+function fxSessionOpen(t) {
+  if (!Number.isFinite(t)) return false;
+  const parts = Object.fromEntries(NY_SESSION_CLOCK.formatToParts(t).map(p => [p.type,p.value]));
+  const hour = Number(parts.hour);
+  return ["Mon","Tue","Wed","Thu"].includes(parts.weekday) ||
+    (parts.weekday === "Fri" && hour < 17) ||
+    (parts.weekday === "Sun" && hour >= 17);
+}
+function fxBarOpen(t, minutes) {
+  return fxSessionOpen(t) && fxSessionOpen(t + minutes * 60000 - 1);
+}
 function completed(rows, minutes) {
   return rows.filter(b =>
     valid(b) &&
     Number.isFinite(timestamp(b.datetime)) &&
-    timestamp(b.datetime) + minutes * 60000 <= Date.now()
+    timestamp(b.datetime) + minutes * 60000 <= Date.now() &&
+    fxBarOpen(timestamp(b.datetime), minutes)
   );
 }
 
@@ -249,7 +262,7 @@ async function minuteData(env, needed = 180) {
     rows,
     latest,
     ageMinutes: actualAge,
-    freshnessOK: actualAge !== null &&
+    freshnessOK: fxSessionOpen(Date.now()) && actualAge !== null &&
       actualAge < 2,
     calls,
     cacheHit,
@@ -273,7 +286,7 @@ function pack(interval, rows, size, source) {
 // The current-price analysis tools must not silently return stale minute candles.
 // Historical queries remain available separately through get_usdjpy_history.
 function requireFreshMinuteData(m) {
-  if (m.freshnessOK && m.latest) return;
+  if (m.latest && (m.freshnessOK || !fxSessionOpen(Date.now()))) return;
   const age = m.ageMinutes == null ? "unknown" : m.ageMinutes.toFixed(2);
   throw Error(
     "STALE_1MIN_DATA: latest_confirmed_1min_bar=" + (m.latest || "none") +
@@ -546,14 +559,14 @@ async function analysisWithFreshPython(env, args = {}) {
     history({interval: "1day", size: Math.min(MAX, Math.max(220, count(args.daily_bars, 1)))})
       .catch(error => ({values: [], error: String(error.message).slice(0, 160)}))
   ]);
-  if (!live.freshness_ok) throw Error("STALE_CURRENT_1MIN");
+  if (!live.freshness_ok && fxSessionOpen(Date.now())) throw Error("STALE_CURRENT_1MIN");
   const current = live.series["1min"].values[0];
   if (!current || current.datetime !== live.latest_confirmed_1min_bar) {
     throw Error("LIVE_1MIN_MISMATCH");
   }
-  const hours = merge(live.series["1h"].values, archiveHours.values).slice(0, MAX);
+  const hours = completed(merge(live.series["1h"].values, archiveHours.values), 60).slice(0, MAX);
   const days = confirmedDaily(merge(live.series["1day"].values, archiveDays.values)).slice(0, MAX);
-  const fullMinutes = merge(live.series["1min"].values, archiveMinutes)
+  const fullMinutes = completed(merge(live.series["1min"].values, archiveMinutes), 1)
     .slice(0, 6500);
   if (!fullMinutes.length || fullMinutes[0].datetime !== current.datetime) {
     throw Error("ARCHIVE_MINUTE_MERGE_MISMATCH");
@@ -608,7 +621,8 @@ async function analysisWithFreshPython(env, args = {}) {
     symbol: "USD/JPY",
     fetched_at: live.fetched_at,
     latest_confirmed_1min_bar: current.datetime,
-    freshness_ok: true,
+    freshness_ok: live.freshness_ok,
+    market_session_status: fxSessionOpen(Date.now()) ? "OPEN" : "WEEKLY_CLOSED",
     twelve_data_requests: live.twelve_data_requests,
     twelve_cache_hit: live.twelve_cache_hit,
     archive_write_performed: false,

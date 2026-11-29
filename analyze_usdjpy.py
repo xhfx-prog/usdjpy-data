@@ -73,7 +73,9 @@ def normalized(rows, asof, interval, max_invalid_fraction=0.015):
             if interval == "1day":
                 if b["datetime"][:10] >= asof.date().isoformat():
                     continue
-            elif dt + timedelta(minutes=duration) > asof:
+            elif (dt + timedelta(minutes=duration) > asof or
+                  not fx_hour_open(dt) or
+                  not fx_hour_open(dt + timedelta(minutes=duration, microseconds=-1))):
                 continue
             out[b["datetime"]] = {"t": b["datetime"], "o": op, "h": hi, "l": lo, "c": cl}
         except (KeyError, ValueError, TypeError):
@@ -810,6 +812,10 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None):
     asof=asof.astimezone(JST)
     if not minute:
         raise ValueError("no_confirmed_minute_candles")
+    minute=[b for b in minute if fx_hour_open(stamp(b["t"]))]
+    hourly=[b for b in hourly if fx_hour_open(stamp(b["t"])) and fx_hour_open(stamp(b["t"])+timedelta(hours=1,microseconds=-1))]
+    if not minute:
+        raise ValueError("no_open_session_minute_candles")
     latest=minute[-1]
     age=(asof-stamp(latest["t"])).total_seconds()/60
     h5=aggregate(minute,5)
@@ -879,13 +885,15 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None):
     first_res=next((x for x in ls["resistance"] if x["center"]>latest["c"]+0.005),None)
     first_sup=next((x for x in ls["support"] if x["center"]<latest["c"]-0.005),None)
     # These are detected observations, never invented forecasts or guaranteed fills.
-    price_usable=not stale
+    market_open=fx_hour_open(asof)
+    price_usable=not stale and market_open
     report={
         "schema_version":VERSION,
         "generated_at_utc":iso(datetime.now(UTC)),
         "analysis_asof_jst":iso(asof),
         "instrument":"USD/JPY",
         "data_quality":{"usable_for_current_trading":price_usable,
+            "market_session_status":"OPEN" if market_open else "WEEKLY_CLOSED",
             "last_confirmed_1min_start_jst":latest["t"],
             "last_close":n(latest["c"]),
             "price_type":"OHLC_UNSPECIFIED_BID_ASK_MID",
@@ -919,7 +927,7 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None):
                         "dxy":"NOT_CONNECTED",
                         "order_flow":"NOT_CONNECTED",
                         "cftc":"NOT_CONNECTED"},
-        "decision":{"status":"EVALUATED" if price_usable else "BLOCKED_STALE",
+        "decision":{"status":"EVALUATED" if price_usable else ("BLOCKED_STALE" if market_open else "BLOCKED_MARKET_CLOSED"),
            "new_short":"NOT_PROPOSED_NO_VERIFIED_MACRO_CONFIRMATION",
            "long":"NO_AUTOMATIC_ENTRY",
            "first_verified_resistance":first_res if price_usable else None,

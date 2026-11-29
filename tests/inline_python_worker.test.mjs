@@ -91,3 +91,18 @@ test("reject any minute archive partition with traversal or invalid date",async(
    await assert.rejects(archive(),/UNSAFE_MINUTE_ARCHIVE_PATH/);
  }
 });
+
+test("weekly FX closure boundaries reject weekend candles in both DST regimes",()=>{
+ const start=text.indexOf("const NY_SESSION_CLOCK");
+ const end=text.indexOf("function completed",start);
+ const {fxSessionOpen,fxBarOpen}=new Function(text.slice(start,end)+"return {fxSessionOpen,fxBarOpen};")();
+ for(const [t,expected] of [
+ ["2026-11-27T21:59:00Z",true],["2026-11-27T22:00:00Z",false],
+ ["2026-11-29T03:08:00Z",false],["2026-11-29T21:59:00Z",false],
+ ["2026-11-29T22:00:00Z",true],["2026-07-10T20:59:00Z",true],
+ ["2026-07-10T21:00:00Z",false],["2026-07-12T21:00:00Z",true]]){
+ assert.equal(fxSessionOpen(Date.parse(t)),expected,t);
+ assert.equal(fxBarOpen(Date.parse(t),1),expected,t);
+ }
+ assert.equal(fxBarOpen(Date.parse("2026-11-27T21:30:00Z"),60),false);
+});

@@ -25,7 +25,8 @@ def analyze_payload(payload, now=None):
     if payload.get("latest_confirmed_1min_bar") != latest:
         raise ValueError("LATEST_CANDLE_MISMATCH")
     age_seconds = (now-engine.stamp(latest)-timedelta(minutes=1)).total_seconds()
-    if age_seconds < -1 or age_seconds > 120:
+    market_open = engine.fx_hour_open(now)
+    if age_seconds < -1 or (market_open and age_seconds > 120):
         raise ValueError("STALE_1MIN_AT_PYTHON_COMPUTE")
     report = engine.evaluate(minute, hourly, daily, now,
                              sources={"fetched_at":payload.get("fetched_at")})

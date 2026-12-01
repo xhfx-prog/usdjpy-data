@@ -34,17 +34,21 @@ jobs:
       - name: Install Excel reader
         run: python -m pip install 'xlrd==2.0.1'
       - name: Collect official data and validate before saving
+        id: tfx
+        continue-on-error: true
         run: python scripts/collect_tfx.py
       - name: Collect CFTC TFF futures positions
         id: cftc
         continue-on-error: true
         run: python scripts/collect_cftc_positions.py
       - name: Publish verified data or explicit fallback
+        if: always() && !cancelled() && (steps.tfx.outcome == 'success' || steps.tfx.outcome == 'failure' || steps.cftc.outcome == 'success' || steps.cftc.outcome == 'failure')
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add data/tfx_usdjpy.json data/cftc_positions_latest.json
-          if test -f data/cftc_usdjpy.json; then git add data/cftc_usdjpy.json; fi
+          for file in data/tfx_usdjpy.json data/cftc_positions_latest.json data/cftc_usdjpy.json; do
+            if test -f "$file"; then git add -- "$file"; fi
+          done
           if git diff --cached --quiet; then exit 0; fi
           git commit -m 'Publish TFX USDJPY daily and weekly statistics'
           for attempt in 1 2 3; do
@@ -53,14 +57,20 @@ jobs:
           done
           exit 1
       - name: Flag source or validation failures after publishing fallback
+        if: always() && !cancelled()
+        env:
+          TFX_OUTCOME: ${{ steps.tfx.outcome }}
         run: |
           python - <<'PY'
+          import os
           from scripts.collect_tfx import OUT, SERIES, load_json
+          if os.environ['TFX_OUTCOME'] != 'success':
+              raise SystemExit('TFX collection failed or was skipped; previous verified snapshot retained')
           snapshot = load_json(OUT)
           for name in SERIES:
               print(name, snapshot[name]["status"], snapshot[name]["errors"])
           raise SystemExit(any(snapshot[name]["status"] != "SOURCE_VERIFIED" for name in SERIES))
           PY
       - name: Flag CFTC collection failure after publishing fallback
-        if: always() && steps.cftc.outcome == 'failure'
+        if: always() && !cancelled() && steps.cftc.outcome != 'success'
         run: exit 1

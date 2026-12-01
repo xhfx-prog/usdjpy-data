@@ -6,8 +6,8 @@
   "contract_size_usd": 10000,
   "daily": {
     "status": "SOURCE_VERIFIED",
-    "checked_at_utc": "2026-12-01T04:08:41.423819+00:00",
-    "last_success_at_utc": "2026-12-01T04:08:41.423819+00:00",
+    "checked_at_utc": "2026-12-01T04:09:34.697163+00:00",
+    "last_success_at_utc": "2026-12-01T04:09:34.697163+00:00",
     "source_trade_dates": [
       "2026-10-30",
       "2026-11-02",
@@ -277,8 +277,8 @@
   },
   "weekly": {
     "status": "SOURCE_VERIFIED",
-    "checked_at_utc": "2026-12-01T04:08:41.423877+00:00",
-    "last_success_at_utc": "2026-12-01T04:08:41.423877+00:00",
+    "checked_at_utc": "2026-12-01T04:09:34.697210+00:00",
+    "last_success_at_utc": "2026-12-01T04:09:34.697210+00:00",
     "source_trade_dates": [
       "2025-01-07",
       "2025-01-14",

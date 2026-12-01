@@ -157,6 +157,12 @@ def available_snapshot(old, rows, expected, checked_at, errors, coverage=None):
         if any(previous.get(field) != row[field] for fields in SERIES.values()
                for field in fields if field in row):
             first_seen = observed
+        # The workbook Last-Modified describes the current edition, not the
+        # original publication of an unchanged historical row.
+        if previous and first_seen == previous.get("first_observed_at_utc") and "sell_open_interest" in row:
+            row = dict(row)
+            for field in ("publication_date_jst", "source_last_modified_at_utc"):
+                row.pop(field, None)
         history[key] = {**previous, **row, "first_observed_at_utc": first_seen}
     items = [history[key] for key in sorted(history)]
     latest = items[-1] if items else None

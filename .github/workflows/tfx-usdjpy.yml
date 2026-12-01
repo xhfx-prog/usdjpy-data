@@ -74,3 +74,32 @@ jobs:
       - name: Flag CFTC collection failure after publishing fallback
         if: always() && !cancelled() && steps.cftc.outcome != 'success'
         run: exit 1
+
+  isolation-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - name: Simulate TFX failure
+        id: tfx
+        continue-on-error: true
+        run: exit 1
+      - name: Simulate independent CFTC collection
+        id: cftc
+        continue-on-error: true
+        run: echo verified > cftc-test.txt
+      - name: Simulate publishing independent results
+        id: publish
+        if: always() && !cancelled() && (steps.tfx.outcome == 'success' || steps.tfx.outcome == 'failure' || steps.cftc.outcome == 'success' || steps.cftc.outcome == 'failure')
+        run: test "$(cat cftc-test.txt)" = verified
+      - name: Verify failure is visible after publishing
+        if: always() && !cancelled()
+        env:
+          TFX_OUTCOME: ${{ steps.tfx.outcome }}
+          CFTC_OUTCOME: ${{ steps.cftc.outcome }}
+          PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
+        run: |
+          test "$TFX_OUTCOME" = failure
+          test "$CFTC_OUTCOME" = success
+          test "$PUBLISH_OUTCOME" = success

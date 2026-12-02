@@ -1,6 +1,6 @@
 {
-  "request_id": "visible-chart-production-validation-eeed245a",
+  "request_id": "visible-chart-final-d6a6589d",
   "requested_by": "chatgpt",
-  "reason": "Verify the normal collection and publication path after the visible chart engine upgrade",
-  "requested_at_utc": "2026-12-02T11:57:48.369Z"
+  "reason": "Verify final visible chart analysis and publication from live provider candles",
+  "requested_at_utc": "2026-12-02T12:02:49.994Z"
 }

@@ -12,6 +12,7 @@ import statistics
 from bisect import bisect_right
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -25,6 +26,7 @@ DATA = Path("data")
 VERSION = "1.3.0"
 
 
+@lru_cache(maxsize=32768)
 def stamp(s):
     # ISO-formatted provider timestamps: fromisoformat avoids the expensive
     # _strptime parser thousands of times inside the Cloudflare Python Worker.

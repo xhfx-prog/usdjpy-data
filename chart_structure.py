@@ -383,7 +383,6 @@ def analyze(frames, latest, stamp):
     windows, zones = {}, []
     for tf, periods in WINDOWS.items():
         rows = frames[tf]
-        times = [stamp(b["t"]) for b in rows]
         views = windows[tf] = {}
         if not rows:
             views["status"] = "no_completed_bars"
@@ -391,7 +390,11 @@ def analyze(frames, latest, stamp):
         starts = set()
         short_index = None
         for scale, days in zip(("short", "medium", "long"), periods):
-            index = bisect_left(times, times[-1]-timedelta(days=days)) if days else 0
+            index = 0
+            if days:
+                cutoff = stamp(rows[-1]["t"])-timedelta(days=days)
+                boundary = cutoff.strftime("%Y-%m-%d %H:%M:%S")[:len(rows[-1]["t"])]
+                index = bisect_left(rows, boundary, key=lambda b: b["t"])
             # A calendar-short window can contain a weekend or just one month.
             index = min(index, max(0, len(rows)-8))
             if index in starts:

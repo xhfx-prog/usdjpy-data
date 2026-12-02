@@ -581,17 +581,34 @@ async function analysisWithFreshPython(env, args = {}) {
     "1h": hours,
     "1day": days
   };
-  const request = new Request("https://usdjpy-python-engine.internal/analyze", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(input)
-  });
-  const response = await env.PYTHON_ANALYZER.fetch(request);
-  if (!response.ok) {
-    const detail = (await response.text()).slice(0, 900);
-    throw Error("PYTHON_INLINE_ANALYSIS_FAILED_" + response.status + ": " + detail);
+  const cpuLimit = /cpuLimitExceeded|exceeded CPU time limit|exceeded (its )?resources/i;
+  async function evaluatePython(payload) {
+    const request = new Request("https://usdjpy-python-engine.internal/analyze", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    });
+    const response = await env.PYTHON_ANALYZER.fetch(request);
+    if (!response.ok) {
+      const detail = await response.text();
+      if (cpuLimit.test(detail)) throw Error("Python Worker exceeded CPU time limit");
+      throw Error("PYTHON_INLINE_ANALYSIS_FAILED_" + response.status + ": " + detail.slice(0, 900));
+    }
+    return response.json();
   }
-  const python = await response.json();
+  let python, historyProfile = "LIVE_BOUNDED";
+  try {
+    python = await evaluatePython(input);
+  } catch (error) {
+    if (!cpuLimit.test(String(error.message))) throw error;
+    // Keep the same live reference candle and disclose the shorter history.
+    historyProfile = "LIVE_CPU_REDUCED";
+    python = await evaluatePython({...input,
+      "1min": input["1min"].slice(0, 2000),
+      "1h": input["1h"].slice(0, 1000),
+      "1day": input["1day"].slice(0, 1000)
+    });
+  }
   if (python.execution !== "CLOUDFLARE_PYTHON_WORKER_INLINE" ||
       python.full_python_engine_recomputed !== true ||
       python.analysis_input_latest_confirmed_1min_start_jst !== current.datetime ||
@@ -639,6 +656,7 @@ async function analysisWithFreshPython(env, args = {}) {
       analysis_input_latest_confirmed_1min_start_jst: current.datetime,
       python_computed_at_utc: python.analysis.generated_at_utc,
       python_input_bar_counts: python.input_bar_counts,
+      python_history_profile: historyProfile,
       history: historyNotes,
       single_mcp_call_completed: true
     },

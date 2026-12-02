@@ -21,7 +21,7 @@ function instantiate(pyResult){
   rows=>rows,2000,rows=>rows,()=>true);
  const env={PYTHON_ANALYZER:{fetch:async request=>{
    calls.push(JSON.parse(await request.text()));
-   return Response.json(pyResult);
+   return typeof pyResult === "function" ? pyResult(calls) : Response.json(pyResult);
  }}};
  return {call:(args={})=>engine(env,args),calls};
 }
@@ -105,4 +105,18 @@ test("weekly FX closure boundaries reject weekend candles in both DST regimes",(
  assert.equal(fxBarOpen(Date.parse(t),1),expected,t);
  }
  assert.equal(fxBarOpen(Date.parse("2026-11-27T21:30:00Z"),60),false);
+});
+
+test("CPU retry keeps the current reference and labels the shorter history",async()=>{
+ const report={execution:"CLOUDFLARE_PYTHON_WORKER_INLINE",full_python_engine_recomputed:true,
+  analysis_input_latest_confirmed_1min_start_jst:candle.datetime,
+  analysis:{data_quality:{last_confirmed_1min_start_jst:candle.datetime,last_close:Number(candle.close)}}};
+ const instance=instantiate(calls=>calls.length===1
+  ? new Response("Python Worker exceeded CPU time limit",{status:503})
+  : Response.json(report));
+ const result=await instance.call();
+ assert.equal(instance.calls.length,2);
+ assert.equal(instance.calls[1].latest_confirmed_1min_bar,candle.datetime);
+ assert.equal(instance.calls[1]["1day"].length,1000);
+ assert.equal(result.analysis_integration.python_history_profile,"LIVE_CPU_REDUCED");
 });

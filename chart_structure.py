@@ -316,8 +316,8 @@ def reactions(zone, rows, support, times, adjacent=None):
     floor, ceiling = zone["low"], zone["high"]
     sign = 1 if support else -1
     entry = ceiling if support else floor
-    prior_outside = lambda b: b["c"] > ceiling if support else b["c"] < floor
-    touch = lambda b: b["l"] <= ceiling and b["h"] >= floor
+    opposite = "l" if support else "h"
+    favorable = "h" if support else "l"
     gap = timedelta(minutes=5)
     if adjacent is None:
         adjacent = [i > 0 and t-times[i-1] == gap for i, t in enumerate(times)]
@@ -327,16 +327,14 @@ def reactions(zone, rows, support, times, adjacent=None):
     moves, adverse = [], []
     visits = dwell = censored = 0
     next_index = 1
-    armed = prior_outside(rows[0]) if rows else False
+    armed = bool(rows and sign*(rows[0]["c"]-entry) > 0)
     for i in range(1, len(rows)):
-        bar = rows[i]
-        if not adjacent[i]:
-            armed = prior_outside(bar)
-            continue
         if i < next_index:
             continue
-        if not armed or not touch(bar):
-            armed = prior_outside(bar)
+        bar = rows[i]
+        if (not adjacent[i] or not armed or
+                bar["l"] > ceiling or bar["h"] < floor):
+            armed = sign*(bar["c"]-entry) > 0
             continue
         armed = False
         visits += 1
@@ -348,12 +346,12 @@ def reactions(zone, rows, support, times, adjacent=None):
         dwell += sum(floor <= b["c"] <= ceiling for b in rows[i:i+13])*5
         # Touch-bar favorable highs/lows are excluded because their order is
         # unknown. Its adverse extreme and the hit-bar adverse extreme count.
-        worst = max(0, sign*(entry-bar["l" if support else "h"])*100)
+        worst = max(0, sign*(entry-bar[opposite])*100)
         best = 0
         observed_hits = set()
         for b in follow:
-            worst = max(worst, sign*(entry-b["l" if support else "h"])*100)
-            best = max(best, sign*(b["h" if support else "l"]-entry)*100)
+            worst = max(worst, sign*(entry-b[opposite])*100)
+            best = max(best, sign*(b[favorable]-entry)*100)
             for p in thresholds:
                 if p not in observed_hits and best >= p-1e-8:
                     observed_hits.add(p)

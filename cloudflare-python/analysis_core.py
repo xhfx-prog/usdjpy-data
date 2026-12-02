@@ -17,8 +17,8 @@ def analyze_payload(payload, now=None):
         raise ValueError("INSUFFICIENT_HISTORY")
     # The gateway sends descending histories. The full archive is evaluated
     # by the repository's publishing job. Bound CPU on the free live Worker.
-    minute = engine.normalized(minutes[:5000], now, "1min", max_invalid_fraction=0.015)
-    hourly = engine.normalized(hours[:2400], now, "1h", max_invalid_fraction=0.015)
+    minute = engine.normalized(minutes[:3600], now, "1min", max_invalid_fraction=0.015)
+    hourly = engine.normalized(hours[:1800], now, "1h", max_invalid_fraction=0.015)
     daily = [b for b in engine.normalized(days, now, "1day", max_invalid_fraction=0.015)
              if datetime.fromisoformat(b["t"]).weekday()<5]
     if not minute:

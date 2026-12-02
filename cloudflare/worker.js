@@ -1182,6 +1182,12 @@ function reportProjection(data) {
         [frame, Object.fromEntries(Object.entries(views).map(([scale, view]) =>
           [scale, typeof view !== "object" || view.status !== "observed" ? view :
             {start: view.start, end: view.end, bars: view.bars, structure: view.structure,
+              price_action: view.price_action ? {
+                phases: view.price_action.phases.slice(-8), ranges: view.price_action.ranges,
+                shocks: view.price_action.shocks.slice(-4), level_events: view.price_action.level_events.slice(-10),
+                value_shifts: view.price_action.value_shifts.slice(-4),
+                trend_turns: view.price_action.trend_turns.slice(-4)
+              } : undefined,
               structures: view.structures?.map(({kind,start,end,salience}) => ({kind,start,end,salience})),
               horizontal_levels: view.horizontal_levels.slice(0, 3)}]))]))
     } : null,

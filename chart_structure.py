@@ -230,6 +230,226 @@ def event_interval(bar, tf, stamp):
     return at, end
 
 
+def price_path(rows, volatility):
+    """Describe completed close-based swings, recording their confirmation dates."""
+    close = [bar["c"] for bar in rows]
+    anchors = [(0, 0)]
+    shocks = {}
+    direction = 0
+    pivot = extreme = 0
+    local_vol = volatility
+    for i in range(1,len(rows)):
+        bar = rows[i]
+        change = close[i]-close[i-1]
+        true_range = max(bar["h"]-bar["l"], abs(bar["h"]-close[i-1]),
+                         abs(bar["l"]-close[i-1]))
+        shock_direction = (1 if change > 0 else -1) if abs(change) >= 2.6*local_vol else 0
+        if not shock_direction and true_range >= 4*local_vol:
+            # Report a two-sided excursion as such if the close recovered.
+            excursions = (bar["h"]-close[i-1], close[i-1]-bar["l"])
+            if max(excursions) >= 3.5*local_vol:
+                shock_direction = 1 if excursions[0] > excursions[1] else -1
+        if shock_direction:
+            shocks[i] = dict(kind="surge" if shock_direction > 0 else "selloff",
+                             date=bar["t"], close_change=round(change,5),
+                             high=bar["h"],low=bar["l"])
+            if i-1 > anchors[-1][0]:
+                anchors.append((i-1,i))
+            anchors.append((i,i))
+            pivot = extreme = i
+            direction = 0
+        else:
+            swing = 1.65*local_vol
+            displacement = close[i]-close[pivot]
+            if not direction and abs(displacement) >= swing:
+                direction = 1 if displacement > 0 else -1
+                extreme = i
+            if direction and direction*(close[i]-close[extreme]) >= 0:
+                extreme = i
+            elif direction and direction*(close[extreme]-close[i]) >= swing:
+                if extreme > anchors[-1][0]:
+                    anchors.append((extreme,i))
+                direction = -direction
+                pivot, extreme = extreme, i
+        local_vol += .12*(min(true_range,2.5*local_vol)-local_vol)
+        local_vol = max(.001,local_vol)
+    if direction and anchors[-1][0] < extreme < len(rows)-1:
+        anchors.append((extreme,None))
+    if anchors[-1][0] != len(rows)-1:
+        anchors.append((len(rows)-1,None))
+
+    phases = []
+    for (start,_),(end,confirmed) in zip(anchors,anchors[1:]):
+        move = close[end]-close[start]
+        travel = sum(abs(close[i]-close[i-1]) for i in range(start+1,end+1))
+        efficiency = abs(move)/travel if travel else 0
+        move_side = 1 if move > 0 else -1
+        step = max(1,(end-start+1)//4)
+        checkpoints = [median(close[i:min(i+step,end+1)]) for i in range(start,end+1,step)]
+        steps = [move_side*(b-a) for a,b in zip(checkpoints,checkpoints[1:])]
+        coherent = (len(steps) >= 2 and sum(value > 0 for value in steps) >= .75*len(steps)
+                    and (checkpoints[-1]-checkpoints[0])*move_side >= 1.35*volatility)
+        if end in shocks and end-start == 1:
+            kind = shocks[end]["kind"]
+        elif abs(move) >= 1.8*volatility and (efficiency >= .37 or coherent) and end-start >= 3:
+            kind = "uptrend" if move > 0 else "downtrend"
+        else:
+            kind = "directionless"
+        phases.append(dict(kind=kind,start=rows[start]["t"],end=rows[end]["t"],
+                           confirmed=rows[confirmed]["t"] if confirmed is not None else None,
+                           change=round(move,5),efficiency=round(efficiency,3)))
+    turns = []
+    for a,b in zip(phases,phases[1:]):
+        if {a["kind"],b["kind"]} == {"uptrend","downtrend"}:
+            turns.append(dict(kind="trend_reversal",date=b["start"],
+                              confirmed=b["confirmed"],direction=b["kind"]))
+    return phases,list(shocks.values()),turns
+
+
+def level_observations(rows, zone, volatility):
+    """Replay approaches, acceptance, failed breaks and subsequent retests."""
+    lo, hi = zone["low"], zone["high"]
+    margin = .23*volatility
+    first = rows[0]["c"] if rows else 0
+    previous = 1 if first > hi+margin else -1 if first < lo-margin else 0
+    accepted = attempt = run = 0
+    crossed_at = None
+    observed_roles = set()
+    events = []
+    for i in range(1,len(rows)):
+        bar = rows[i]
+        side = 1 if bar["c"] > hi+margin else -1 if bar["c"] < lo-margin else 0
+        if previous and bar["l"] <= hi+margin and bar["h"] >= lo-margin:
+            if side == previous:
+                observed_roles.add(side)
+                pierced = bar["l"] < lo-margin if side > 0 else bar["h"] > hi+margin
+                kind = ("rejected_probe" if pierced else
+                        "support_rejection" if side > 0 else "resistance_rejection")
+                if accepted == side and -side in observed_roles:
+                    kind = "resistance_to_support" if side > 0 else "support_to_resistance"
+                    accepted = 0
+                    observed_roles.discard(-side)
+                if not events or events[-1]["kind"] != kind or i-events[-1]["index"] > 2:
+                    events.append(dict(kind=kind,date=bar["t"],index=i))
+        if side and previous and side != previous and not attempt:
+            attempt, run, crossed_at = side, 1, i
+        elif attempt and side == attempt:
+            run += 1
+            if run == 2:
+                accepted = attempt
+                events.append(dict(kind="breakout",date=bar["t"],direction=attempt,index=i))
+        elif attempt and side == -attempt:
+            if i-crossed_at <= 4:
+                events.append(dict(kind="failed_breakout",date=bar["t"],direction=attempt,index=i))
+            attempt = run = accepted = 0
+        elif attempt and not side:
+            run = 0
+        if attempt and (run > 4 or i-crossed_at > 4):
+            attempt = run = 0
+        if side:
+            previous = side
+    return events
+
+
+def value_shifts(rows, volatility):
+    """Find sustained movement of the middle of the closing-price distribution."""
+    result = []
+    size = 8
+    closes = [bar["c"] for bar in rows]
+    for i in range(size, len(rows)-size+1, size):
+        before = sorted(closes[i-size:i])
+        after = sorted(closes[i:i+size])
+        delta = median(after)-median(before)
+        disjoint = before[-2] < after[1] or after[-2] < before[1]
+        if disjoint and abs(delta) >= 2.25*volatility:
+            result.append(dict(kind="value_shift",date=rows[i]["t"],
+                               confirmed=rows[i+size-1]["t"],from_band=[before[1],before[-2]],
+                               to_band=[after[1],after[-2]],direction=1 if delta>0 else -1))
+    return result
+
+
+def observed_ranges(rows, vol, shocks):
+    """Require repeated body travel between stationary price areas."""
+    candidates = []
+    shock_dates = {event["date"] for event in shocks}
+    closes = [bar["c"] for bar in rows]
+    windows = {(0,len(rows))}
+    for size in (16,32,64):
+        for offset in (0,size//2,size):
+            end = len(rows)-offset
+            if 0 < size < end:
+                windows.add((end-size,end))
+    for start,end in sorted(windows):
+        if end-start < 8 or any(b["t"] in shock_dates for b in rows[start+1:end]):
+            continue
+        prices = closes[start:end]
+        ordered = sorted(prices)
+        lo,hi = (ordered[round((len(prices)-1)*q)] for q in (.13,.87))
+        width = hi-lo
+        if width < 1.4*vol:
+            continue
+        sides = []
+        for c in prices:
+            side = -1 if c <= lo+.15*width else 1 if c >= hi-.15*width else 0
+            if side and (not sides or sides[-1] != side):
+                sides.append(side)
+        drift = abs(median(prices[:len(prices)//2])-median(prices[len(prices)//2:]))
+        tail = max(ordered[-1]-hi,lo-ordered[0])
+        if len(sides) >= 4 and drift <= .26*width and tail <= .55*width:
+            candidates.append((len(sides),start,end,lo,hi))
+    selected = []
+    for _,start,end,lo,hi in sorted(candidates,reverse=True):
+        if any(max(0,min(end,b)-max(start,a)) >= .72*min(end-start,b-a)
+               for a,b,_ in selected):
+            continue
+        selected.append((start,end,dict(kind="range",start=rows[start]["t"],
+                                        end=rows[end-1]["t"],low=round(lo,5),high=round(hi,5))))
+    return [band for _,_,band in sorted(selected)]
+
+
+def supported_formations(formations, rows, shocks, phases):
+    if not formations:
+        return []
+    index = {bar["t"]:i for i,bar in enumerate(rows)}
+    retained = []
+    for shape in formations:
+        start,end = shape["start"],shape["end"]
+        if any(start < shock["date"] <= end for shock in shocks):
+            continue
+        if shape["kind"] == "horizontal_range":
+            # A round trip has only one change of edge. A useful range
+            # should also show repeated crossings in the candle bodies.
+            lower,upper = shape["boundaries"][1],shape["boundaries"][0]
+            sides = []
+            for i in range(index[start],index[end]+1):
+                bottom,top = [line["start_price"]+(i-line["start_index"])*line["slope_per_bar"]
+                              for line in (lower,upper)]
+                position = (rows[i]["c"]-bottom)/(top-bottom)
+                side = 1 if position >= .74 else -1 if position <= .26 else 0
+                if side and (not sides or sides[-1] != side):
+                    sides.append(side)
+            if len(sides) < 4 or shape["boundary_switches"] < 3:
+                continue
+        else:
+            if shape["boundary_switches"] < 3 or shape["common_coverage"] < .58:
+                continue
+            # A triangle spanning successive directional legs describes
+            # those legs poorly even if the envelope happens to converge.
+            if shape["kind"] == "triangle":
+                directional = sum(
+                    max(0,min(index[end],index[p["end"]])-max(index[start],index[p["start"]]))
+                    for p in phases if p["kind"] in ("uptrend","downtrend"))
+                if directional > .7*(index[end]-index[start]):
+                    continue
+                a,b = index[start],index[end]
+                close = [row["c"] for row in rows[a:b+1]]
+                progress = abs(close[-1]-close[0])
+                if progress > .4*shape["opening_width"]:
+                    continue
+        retained.append(shape)
+    return retained
+
+
 def scan(rows, tf, scale, stamp):
     if len(rows) < 8:
         return dict(status="insufficient_bars", bars=len(rows)), []
@@ -242,6 +462,9 @@ def scan(rows, tf, scale, stamp):
     full_lines = [fit_boundary(rows,points,side,vol) for side in ("h","l")]
     formations = formation_candidates(rows, ranges, vol, full_lines,
                                       tf == "1day" and scale in ("short","medium","long"))
+    # Geometry contributes only when the underlying price path supports it.
+    phases, shocks, turns = price_path(rows,vol)
+    formations = supported_formations(formations,rows,shocks,phases)
     pair = next(iter(formations),None)
     lines = pair["boundaries"] if pair else full_lines
     typical_wick = median((b["h"]-max(b["o"], b["c"]) +
@@ -351,10 +574,26 @@ def scan(rows, tf, scale, stamp):
     horizontal_bands = [{k: zone[k] for k in ("low","high","center","first_reaction",
                                              "last_reaction","sides","role_transition")}
                         for zone in ranked_zones[:8]]
+    windows = observed_ranges(rows,vol,shocks)
+    events = []
+    for zone in horizontal_bands:
+        start = bisect_left(rows,zone["first_reaction"],key=lambda bar:bar["t"])
+        # The first swing is known after its pivot confirmation. Keep its
+        # approach as context for the replay.
+        for event in level_observations(rows[max(0,start-2):],zone,vol):
+            if event["date"] < rows[min(len(rows)-1,start+radius)]["t"]:
+                continue
+            event.pop("index")
+            events.append(dict(event,center=zone["center"]))
+    observations = dict(phases=phases[-36:], ranges=windows, shocks=shocks[-16:], trend_turns=turns[-12:],
+                        value_shifts=value_shifts(rows,vol)[-12:],
+                        level_events=sorted((ev for ev in events if ev["kind"] not in
+                                             ("support_rejection","resistance_rejection")),
+                                            key=lambda ev:ev["date"])[-32:])
     return (dict(status="observed", bars=len(rows), start=rows[0]["t"],
                  end=rows[-1]["t"], volatility=round(vol, 5), range=[low, high],
                  boundaries=[line for line in lines if line], structure=pair,
-                 structures=formations,
+                 structures=formations, price_action=observations,
                  swing_sequence=families, move_origins=selected_origins,
                  concentration_zones=concentration,
                  swings=[dict(time=rows[i]["t"], price=p, side=side)

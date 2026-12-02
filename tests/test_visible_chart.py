@@ -64,3 +64,34 @@ class VisibleChartTests(unittest.TestCase):
             for boundary in structure["boundaries"]:
                 self.assertEqual(rows[boundary["start_index"]]["t"], boundary["start"])
                 self.assertEqual(rows[boundary["end_index"]]["t"], boundary["end"])
+
+    def test_one_round_trip_does_not_make_a_range(self):
+        start = datetime.fromisoformat("2020-01-01")
+
+        def candles(prices):
+            return [dict(t=(start+timedelta(days=i)).date().isoformat(),
+                         o=p,c=p,h=p+.1,l=p-.1) for i,p in enumerate(prices)]
+
+        leg = [100,100.3,100.6,101,101.4,101.7,102,102.3]
+        trip = leg + list(reversed(leg))
+        self.assertEqual(chart.observed_ranges(candles(trip),.4,[]),[])
+        self.assertTrue(chart.observed_ranges(candles(trip*3),.4,[]))
+
+    def test_horizontal_replay_records_break_acceptance_then_role_change(self):
+        prices = [99,99,99,100.5,100.6,100.35,100.7]
+        rows = [dict(t=str(i),c=p,h=p+.2,l=p-.2) for i,p in enumerate(prices)]
+        rows[1]["h"] = 100.0
+        rows[5]["l"] = 100.0
+        events = chart.level_observations(rows,dict(low=99.9,high=100.1),.5)
+        self.assertEqual([(event["kind"],event["date"]) for event in events],
+                         [("resistance_rejection","1"),("breakout","4"),
+                          ("resistance_to_support","5")])
+
+    def test_price_path_splits_a_selloff_from_the_surrounding_phases(self):
+        prices = [100,100.3,100.6,101,101.4,101.7,98,97.7,97.4,97.8]
+        rows = [dict(t=str(i),c=p,h=p+.2,l=p-.2) for i,p in enumerate(prices)]
+        phases,shocks,_ = chart.price_path(rows,.5)
+        self.assertEqual([(event["kind"],event["date"]) for event in shocks],
+                         [("selloff","6")])
+        self.assertTrue(any(p["kind"] == "selloff" and p["start"] == "5" and p["end"] == "6"
+                            for p in phases))

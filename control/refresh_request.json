@@ -1,6 +1,6 @@
 {
-  "request_id": "archive-retention-normal-publish-20261127",
+  "request_id": "visible-chart-production-validation-eeed245a",
   "requested_by": "chatgpt",
-  "reason": "Verify restored prices survive the normal collection and publication path",
-  "requested_at_utc": "2026-11-27T03:54:23.577558+00:00"
+  "reason": "Verify the normal collection and publication path after the visible chart engine upgrade",
+  "requested_at_utc": "2026-12-02T11:57:48.369Z"
 }

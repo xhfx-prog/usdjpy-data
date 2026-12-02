@@ -1182,6 +1182,7 @@ function reportProjection(data) {
         [frame, Object.fromEntries(Object.entries(views).map(([scale, view]) =>
           [scale, typeof view !== "object" || view.status !== "observed" ? view :
             {start: view.start, end: view.end, bars: view.bars, structure: view.structure,
+              structures: view.structures?.map(({kind,start,end,salience}) => ({kind,start,end,salience})),
               horizontal_levels: view.horizontal_levels.slice(0, 3)}]))]))
     } : null,
     support_resistance: m.support_resistance, upper_stall: m.upper_stall,

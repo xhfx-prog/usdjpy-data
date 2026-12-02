@@ -62,7 +62,7 @@ def swing_points(rows, radius, volatility):
 
 
 def fit_boundary(rows, points, side, vol):
-    """Find a line supported by three swings and check intervening closes."""
+    """Rank candidate boundaries by fit and distribution of swing evidence."""
     anchors = [p for p in points if p[2] == side]
     if len(anchors) > 48:
         anchors = [anchors[round(k*(len(anchors)-1)/47)] for k in range(48)]
@@ -70,21 +70,22 @@ def fit_boundary(rows, points, side, vol):
     sign = 1 if side == "h" else -1
     candidates = []
     for j, (start, a, _, _) in enumerate(anchors):
-        for end, b, _, _ in anchors[j+2:]:
-            if end-start < max(5, len(rows)*.19):
+        for end, b, _, _ in anchors[j+1:]:
+            if end-start < 5:
                 continue
             slope = (b-a)/(end-start)
             matches = [i for i, p, _, _ in anchors
                        if start <= i <= end and abs(p-a-slope*(i-start)) <= tolerance]
-            if len(matches) < 3:
-                continue
             error = median(abs(rows[i][side]-a-slope*(i-start)) for i in matches)
-            score = (end-start)/len(rows) + .24*log1p(len(matches)) - .2*error/vol
+            gaps = [y-x for x, y in zip(matches, matches[1:])]
+            unattended = max(gaps)/(end-start)
+            score = (.38*log1p(len(matches)) - .25*unattended - .35*error/vol
+                     + .10*end/max(1,len(rows)-1))
             candidates.append((score, start, end, a, b, matches))
     # The score does not depend on close breaches. Test the best-fitting
     # candidate first and stop as soon as it passes the exact candle check.
     closes = [bar["c"] for bar in rows]
-    for _, start, end, a, b, matches in sorted(candidates, key=lambda x: -x[0]):
+    for score, start, end, a, b, matches in sorted(candidates, key=lambda x: -x[0])[:24]:
         slope = (b-a)/(end-start)
         limit = (end-start+1)*.10
         breaches = consecutive_deep = 0
@@ -97,7 +98,8 @@ def fit_boundary(rows, points, side, vol):
         else:
             return dict(side=side, start=rows[start]["t"], end=rows[end]["t"],
                         start_price=a, end_price=b, start_index=start, end_index=end,
-                        slope_per_bar=slope, touches=[rows[i]["t"] for i in matches])
+                        slope_per_bar=slope, touches=[rows[i]["t"] for i in matches],
+                        touch_indices=matches, evidence_score=round(score, 4))
     return None
 
 
@@ -107,7 +109,7 @@ def structure_pair(top, bottom, rows, vol):
     start = max(top["start_index"], bottom["start_index"])
     end = min(top["end_index"], bottom["end_index"])
     span = end-start
-    if span < max(5, .12*len(rows)):
+    if span < 5:
         return None
     def price(line, i):
         return line["start_price"] + (i-line["start_index"])*line["slope_per_bar"]
@@ -118,17 +120,39 @@ def structure_pair(top, bottom, rows, vol):
     upper, lower = (line["slope_per_bar"]*span for line in (top, bottom))
     if closing < .78*opening and upper <= .3*vol and lower >= -.3*vol:
         kind = "triangle"
-    elif max(abs(upper), abs(lower)) < .55*vol:
+    elif max(abs(upper), abs(lower)) < min(.40*vol, .30*opening):
         kind = "horizontal_range"
     elif (upper*lower > 0 and min(abs(upper), abs(lower)) >= .55*vol
           and abs(closing-opening) < .25*opening):
         kind = "ascending_channel" if upper > 0 else "descending_channel"
     else:
         return None
+    # Assess the two boundaries over the same episode. A run of movements
+    # between the edges carries more evidence than old, isolated anchors.
+    near = []
+    outside = 0
+    for i in range(start, end+1):
+        bar = rows[i]
+        ceiling, floor = price(top, i), price(bottom, i)
+        band = min(.8*vol, .25*(ceiling-floor))
+        distances = (abs(bar["h"]-ceiling), abs(bar["l"]-floor))
+        edge = min(range(2), key=distances.__getitem__)
+        if distances[edge] <= band and (not near or near[-1] != edge):
+            near.append(edge)
+        outside += max(0.0, bar["c"]-ceiling, floor-bar["c"])/vol
+    overlap = span/(max(top["end_index"], bottom["end_index"]) -
+                    min(top["start_index"], bottom["start_index"]))
+    fit = sum(line["evidence_score"] for line in (top,bottom))/2
+    interaction = log1p(max(0,len(near)-1))
+    score = .55*interaction + .95*overlap + fit - 1.8*outside/(span+1)
+    if score < 1.25:
+        return None
     end_price = rows[end]["c"]
     breakout = None
     last_contact = max(top["end_index"], bottom["end_index"])
     for i in range(last_contact+2, min(len(rows), last_contact+span+1)):
+        if price(top,i) <= price(bottom,i):
+            break
         pair = rows[i-1:i+1]
         if all(bar["c"] > price(top, k)+.32*vol for k, bar in enumerate(pair, i-1)):
             breakout = dict(direction="above", confirmed=rows[i]["t"],
@@ -140,7 +164,62 @@ def structure_pair(top, bottom, rows, vol):
             break
     return dict(kind=kind, start=rows[start]["t"], end=rows[end]["t"],
                 opening_width=opening, closing_width=closing,
-                last_formation_close=end_price, observed_breakout=breakout)
+                last_formation_close=end_price, observed_breakout=breakout,
+                salience=round(score, 3), common_coverage=round(overlap, 3),
+                boundary_switches=max(0,len(near)-1))
+
+
+def formation_candidates(rows, ranges, vol, full_lines, search_local):
+    """Search overlapping local episodes independently of the display length."""
+    primary = structure_pair(*full_lines, rows, vol)
+    candidates = [dict(primary, boundaries=full_lines)] if primary else []
+    if not search_local:
+        return candidates
+    windows = set()
+    # Bound the number of fits independently of the available archive size.
+    for length in (18, 34, 64):
+        if len(rows) <= length:
+            continue
+        for end in (len(rows), len(rows)-length//2, len(rows)-length):
+            if end >= length:
+                windows.add((end-length,end))
+    for start, end in sorted(windows):
+        local = rows[start:end]
+        local_vol = max(.001, median(ranges[start:end-1]))
+        radius = min(5,max(2,round(sqrt(len(local))/4)))
+        swings = swing_points(local,radius,local_vol)
+        lines = [fit_boundary(local,swings,side,local_vol) for side in ("h","l")]
+        pair = structure_pair(*lines,local,local_vol)
+        if pair:
+            boundaries = [dict(line, start_index=line["start_index"]+start,
+                               end_index=line["end_index"]+start,
+                               touch_indices=[i+start for i in line["touch_indices"]])
+                          for line in lines]
+            candidates.append(dict(pair,boundaries=boundaries))
+    selected = []
+    index = {bar["t"]:i for i, bar in enumerate(rows)}
+    display_vol = vol
+    def same_boundaries(first, second):
+        if first["kind"] != second["kind"]:
+            return False
+        a, b = (index[first[k]] for k in ("start","end"))
+        c, d = (index[second[k]] for k in ("start","end"))
+        start, end = max(a,c), min(b,d)
+        if end-start < .72*min(b-a,d-c):
+            return False
+        def price(line,i):
+            return line["start_price"]+(i-line["start_index"])*line["slope_per_bar"]
+        return all(abs(price(x,i)-price(y,i)) <= .65*display_vol
+                   for x,y in zip(first["boundaries"],second["boundaries"])
+                   for i in (start,end))
+
+    for candidate in sorted(candidates,key=lambda item:-item["salience"]):
+        if any(same_boundaries(candidate,old) for old in selected):
+            continue
+        selected.append(candidate)
+        if len(selected) == 4:
+            break
+    return selected
 
 
 def event_interval(bar, tf, stamp):
@@ -160,8 +239,11 @@ def scan(rows, tf, scale, stamp):
     low, high = min(b["l"] for b in rows), max(b["h"] for b in rows)
     radius = min(7, max(2, round(sqrt(len(rows))/4)))
     points = swing_points(rows, radius, vol)
-    lines = [fit_boundary(rows, points, side, vol) for side in ("h", "l")]
-    pair = structure_pair(*lines, rows, vol)
+    full_lines = [fit_boundary(rows,points,side,vol) for side in ("h","l")]
+    formations = formation_candidates(rows, ranges, vol, full_lines,
+                                      tf == "1day" and scale in ("short","medium","long"))
+    pair = next(iter(formations),None)
+    lines = pair["boundaries"] if pair else full_lines
     typical_wick = median((b["h"]-max(b["o"], b["c"]) +
                            min(b["o"], b["c"])-b["l"])/2 for b in rows)
     chart_range = high-low
@@ -265,16 +347,21 @@ def scan(rows, tf, scale, stamp):
                                      observed_through=rows[i+3]["t"]))
         if len(selected_origins) == 3:
             break
+    ranked_zones = sorted(zones,key=lambda zone:-zone["score"])
+    horizontal_bands = [{k: zone[k] for k in ("low","high","center","first_reaction",
+                                             "last_reaction","sides","role_transition")}
+                        for zone in ranked_zones[:8]]
     return (dict(status="observed", bars=len(rows), start=rows[0]["t"],
                  end=rows[-1]["t"], volatility=round(vol, 5), range=[low, high],
                  boundaries=[line for line in lines if line], structure=pair,
+                 structures=formations,
                  swing_sequence=families, move_origins=selected_origins,
                  concentration_zones=concentration,
                  swings=[dict(time=rows[i]["t"], price=p, side=side)
                          for i, p, side, _ in major_swings],
-                 horizontal_levels=[round(z["center"], 5)
-                                    for z in sorted(zones,key=lambda z:-z["score"])[:8]]),
-            sorted(zones, key=lambda z: -z["score"])[:24])
+                 horizontal_bands=horizontal_bands,
+                 horizontal_levels=[round(z["center"],5) for z in horizontal_bands]),
+            ranked_zones[:24])
 
 
 def consolidate(zones):

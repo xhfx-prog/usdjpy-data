@@ -45,3 +45,22 @@ class VisibleChartTests(unittest.TestCase):
         weekly = chart.calendar_bars(rows, cutoff)
         self.assertEqual([b["t"] for b in weekly], ["2026-11-02"])
         self.assertEqual(chart.calendar_bars(rows[1:], cutoff), [])
+
+    def test_daily_view_keeps_two_different_formation_periods(self):
+        from math import cos, pi
+
+        start = datetime.fromisoformat("2020-01-01")
+        rows = []
+        for i in range(70):
+            close = 145 + max(0, i-30)*.12 + .65*cos(i*pi/3)
+            rows.append(dict(t=(start+timedelta(days=i)).date().isoformat(),
+                             o=close, c=close, h=close+.09, l=close-.09))
+        view, _ = chart.scan(rows, "1day", "medium", engine.stamp)
+        box = next(s for s in view["structures"] if s["kind"] == "horizontal_range")
+        channel = next(s for s in view["structures"] if s["kind"] == "ascending_channel")
+        self.assertLess(box["end"], channel["start"])
+        self.assertLess(view["start"], box["start"])
+        for structure in view["structures"]:
+            for boundary in structure["boundaries"]:
+                self.assertEqual(rows[boundary["start_index"]]["t"], boundary["start"])
+                self.assertEqual(rows[boundary["end_index"]]["t"], boundary["end"])

@@ -87,12 +87,13 @@ def fit_boundary(rows, points, side, vol):
     for _, start, end, a, b, matches in sorted(candidates, key=lambda x: -x[0]):
         slope = (b-a)/(end-start)
         limit = (end-start+1)*.10
-        breaches = 0
+        breaches = consecutive_deep = 0
         for offset, close in enumerate(closes[start:end+1]):
-            if sign*(close-a-slope*offset) > tolerance:
-                breaches += 1
-                if breaches > limit:
-                    break
+            penetration = sign*(close-a-slope*offset)
+            consecutive_deep = consecutive_deep+1 if penetration > .55*vol else 0
+            breaches += penetration > tolerance
+            if breaches > limit or consecutive_deep >= 3:
+                break
         else:
             return dict(side=side, start=rows[start]["t"], end=rows[end]["t"],
                         start_price=a, end_price=b, start_index=start, end_index=end,
@@ -126,7 +127,8 @@ def structure_pair(top, bottom, rows, vol):
         return None
     end_price = rows[end]["c"]
     breakout = None
-    for i in range(end+2, len(rows)):
+    last_contact = max(top["end_index"], bottom["end_index"])
+    for i in range(last_contact+2, min(len(rows), last_contact+span+1)):
         pair = rows[i-1:i+1]
         if all(bar["c"] > price(top, k)+.32*vol for k, bar in enumerate(pair, i-1)):
             breakout = dict(direction="above", confirmed=rows[i]["t"],
@@ -307,7 +309,7 @@ def consolidate(zones):
     return sorted(output, key=lambda z: -z["salience"])
 
 
-def reactions(zone, rows, support, times):
+def reactions(zone, rows, support, times, adjacent=None):
     """Observe disjoint 5-minute visits with 60 minutes of continuous follow-up."""
     floor, ceiling = zone["low"], zone["high"]
     sign = 1 if support else -1
@@ -315,6 +317,8 @@ def reactions(zone, rows, support, times):
     prior_outside = lambda b: b["c"] > ceiling if support else b["c"] < floor
     touch = lambda b: b["l"] <= ceiling and b["h"] >= floor
     gap = timedelta(minutes=5)
+    if adjacent is None:
+        adjacent = [i > 0 and t-times[i-1] == gap for i, t in enumerate(times)]
     thresholds = (10, 15, 20)
     hit_counts = dict.fromkeys(thresholds, 0)
     adverse_at_hit = {p: [] for p in thresholds}
@@ -324,7 +328,7 @@ def reactions(zone, rows, support, times):
     armed = prior_outside(rows[0]) if rows else False
     for i in range(1, len(rows)):
         bar = rows[i]
-        if times[i]-times[i-1] != gap:
+        if not adjacent[i]:
             armed = prior_outside(bar)
             continue
         if i < next_index:
@@ -425,6 +429,8 @@ def analyze(frames, latest, stamp):
     horizontal = consolidate(zones)
     a, b = {}, {}
     times5 = [stamp(bar["t"]) for bar in frames["5min"]]
+    five_minutes = timedelta(minutes=5)
+    adjacent5 = [i > 0 and t-times5[i-1] == five_minutes for i, t in enumerate(times5)]
     min5 = min((bar["l"] for bar in frames["5min"]), default=float("inf"))
     max5 = max((bar["h"] for bar in frames["5min"]), default=-float("inf"))
     for label, sign in (("support", -1), ("resistance", 1)):
@@ -436,7 +442,7 @@ def analyze(frames, latest, stamp):
         for z in eligible:
             if z["high"] < min5 or z["low"] > max5:
                 continue
-            stats = reactions(z, frames["5min"], sign < 0, times5)
+            stats = reactions(z, frames["5min"], sign < 0, times5, adjacent5)
             if stats["samples"] >= 3 and stats["hit_counts_pips"][10] >= 1:
                 observed.append(dict(z, observations=stats))
         def observed_score(z):

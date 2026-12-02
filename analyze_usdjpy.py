@@ -9,6 +9,7 @@ import argparse
 import json
 import math
 import statistics
+from bisect import bisect_right
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -136,24 +137,26 @@ def aggregate(rows, minutes):
     grouped = defaultdict(list)
     for bar in rows:
         dt = stamp(bar["t"])
+        if dt.second or dt.microsecond or dt.minute % base:
+            continue
         if base == 1:
             start = dt.replace(minute=(dt.minute // minutes) * minutes, second=0)
         else:
             start = dt.replace(hour=(dt.hour // (minutes // 60)) * (minutes // 60),
                                minute=0, second=0)
-        grouped[start].append(bar)
+        grouped[start].append((dt, bar))
     answer = []
+    elapsed = timedelta(minutes=minutes-base)
     for dt, group in sorted(grouped.items()):
-        group.sort(key=lambda x: x["t"])
         if len(group) != expected:
             continue
-        starts = [stamp(g["t"]) for g in group]
-        if starts[0] != dt or any((starts[i] - starts[i-1]).total_seconds() != base * 60
-                                  for i in range(1, len(starts))):
+        group.sort(key=lambda candle: candle[0])
+        indices = {at.minute if base == 1 else at.hour for at, _ in group}
+        if len(indices) != expected or group[0][0] != dt or group[-1][0] != dt+elapsed:
             continue
-        answer.append({"t": dt.strftime("%Y-%m-%d %H:%M:%S"),
-                       "o": group[0]["o"], "h": max(b["h"] for b in group),
-                       "l": min(b["l"] for b in group), "c": group[-1]["c"]})
+        answer.append({"t": group[0][1]["t"], "o": group[0][1]["o"],
+                       "h": max(bar["h"] for _, bar in group),
+                       "l": min(bar["l"] for _, bar in group), "c": group[-1][1]["c"]})
     return answer
 
 
@@ -788,19 +791,23 @@ def long_candidates(levels, direction, close):
     return {"status":"OBSERVATION_ONLY","candidates":candidates}
 
 
-def six_am_structure(minute, hourly, daily, asof):
-    """Reconstruct the technical view using only candles closed at 06:00 JST."""
-    baseline=asof.replace(hour=6,minute=0,second=0,microsecond=0)
-    if asof.hour<9:
+def six_am_structure(minute, h1, daily, asof, h4, h5, h15):
+    """Reuse already completed candles through the fixed 06:00 JST cutoff."""
+    if asof.hour < 9:
         return None
-    before=[bar for bar in minute if stamp(bar["t"])<baseline]
-    if not before or stamp(before[-1]["t"])+timedelta(minutes=1)!=baseline:
+    baseline = asof.replace(hour=6, minute=0, second=0, microsecond=0)
+    def completed_before(rows, minutes):
+        limit = (baseline-timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
+        return rows[:bisect_right(rows, limit, key=lambda bar: bar["t"])]
+
+    before = completed_before(minute, 1)
+    if not before or stamp(before[-1]["t"])+timedelta(minutes=1) != baseline:
         return None
-    h1=[bar for bar in hourly if stamp(bar["t"])+timedelta(hours=1)<=baseline]
-    h4=aggregate(h1,240)
-    daily=[bar for bar in daily if bar["t"]<baseline.date().isoformat()]
-    h5=aggregate(before,5)
-    h15=aggregate(before,15)
+    h1 = completed_before(h1, 60)
+    h4 = completed_before(h4, 240)
+    h5 = completed_before(h5, 5)
+    h15 = completed_before(h15, 15)
+    daily = [bar for bar in daily if bar["t"] < baseline.date().isoformat()]
     assessments,direction=multi_timeframe_structure(daily,h4,h1,h15,h5,before)
     return {"asof_jst":iso(baseline),"parent_direction":direction,
             "timeframe_assessments":{
@@ -909,7 +916,7 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None):
              "day_candles":len(daily),"hourly_atr14":atr(h1),
              "last_complete_5min":h5[-1]["t"],"last_complete_1h":h1[-1]["t"]},
         "market_structure":{"timeframe_assessments":timeframe_states,
-                            "six_am_reconstruction":six_am_structure(minute,h1,daily,asof),
+                            "six_am_reconstruction":six_am_structure(minute,h1,daily,asof,h4,h5,h15),
                             "parent_direction":parent_direction,
                             "higher_timeframe_chart_context":{
                                 "4h":shape4,"1h":shape1},

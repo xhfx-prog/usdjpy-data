@@ -164,7 +164,9 @@ def scan(rows, tf, scale, stamp):
     pair = structure_pair(*lines, rows, vol)
     typical_wick = median((b["h"]-max(b["o"], b["c"]) +
                            min(b["o"], b["c"])-b["l"])/2 for b in rows)
-    width = max(.002, min(.57*vol, .12*vol + .65*typical_wick + .014*(high-low)))
+    chart_range = high-low
+    width = max(.002, min(.38*vol, .035*chart_range,
+                          .09*vol + .40*typical_wick + .007*chart_range))
     clusters = []
     for p in sorted(points, key=lambda p: p[1]):
         if not clusters or p[1]-clusters[-1][0][1] > width:

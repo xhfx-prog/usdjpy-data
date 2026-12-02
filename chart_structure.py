@@ -1,0 +1,451 @@
+"""Describe visible USD/JPY chart geometry from completed OHLC candles."""
+from bisect import bisect_left
+from collections import Counter, defaultdict
+from datetime import date, timedelta
+from math import log1p, sqrt
+from statistics import median
+
+# Calendar days, including fractional days for intraday displays.
+WINDOWS = {
+    "1month": (365, 1826, None), "1week": (91, 365, 1826),
+    "1day": (31, 183, 3653), "4h": (7, 31, 183),
+    "1h": (3, 14, 91), "15min": (1, 3, 14),
+    "5min": (.25, 1, 7), "1min": (1/24, .25, 1),
+}
+MINUTES = {"1min": 1, "5min": 5, "15min": 15, "1h": 60, "4h": 240}
+
+
+def calendar_bars(daily, asof, monthly=False):
+    groups = defaultdict(list)
+    for bar in daily:
+        day = date.fromisoformat(bar["t"][:10])
+        start = day.replace(day=1) if monthly else day - timedelta(days=day.weekday())
+        groups[start].append(bar)
+    result = []
+    for start, rows in sorted(groups.items()):
+        end = ((start + timedelta(days=32)).replace(day=1)
+               if monthly else start + timedelta(days=7))
+        first_session = start
+        while first_session.weekday() >= 5:
+            first_session += timedelta(days=1)
+        if end > asof.date() or rows[0]["t"][:10] != first_session.isoformat():
+            continue
+        # Reject internally gapped periods. Friday holidays may also be
+        # conservatively omitted when there is no provider candle.
+        expected = {(start + timedelta(days=i)).isoformat()
+                    for i in range((end-start).days)
+                    if (start + timedelta(days=i)).weekday() < 5}
+        if {row["t"][:10] for row in rows} != expected:
+            continue
+        result.append(dict(t=start.isoformat(), end=end.isoformat(),
+                           o=rows[0]["o"], c=rows[-1]["c"],
+                           h=max(b["h"] for b in rows), l=min(b["l"] for b in rows)))
+    return result
+
+
+def swing_points(rows, radius, volatility):
+    points = []
+    for field, sign, opposite in (("h", 1, "l"), ("l", -1, "h")):
+        for i in range(radius, len(rows)-radius):
+            price = rows[i][field]
+            left = rows[i-radius:i]
+            right = rows[i+1:i+radius+1]
+            if any(sign*(price-b[field]) <= 0 for b in left):
+                continue
+            if any(sign*(price-b[field]) < 0 for b in right):
+                continue
+            prominence = min(max(sign*(price-b[opposite]) for b in side)
+                             for side in (left, right))
+            if prominence >= .65*volatility:
+                points.append((i, price, field, prominence))
+    return sorted(points)
+
+
+def fit_boundary(rows, points, side, vol):
+    """Find a line supported by three swings and check intervening closes."""
+    anchors = [p for p in points if p[2] == side]
+    if len(anchors) > 48:
+        anchors = [anchors[round(k*(len(anchors)-1)/47)] for k in range(48)]
+    tolerance = .32*vol
+    sign = 1 if side == "h" else -1
+    best = None
+    for j, (start, a, _, _) in enumerate(anchors):
+        for end, b, _, _ in anchors[j+2:]:
+            if end-start < max(5, len(rows)*.19):
+                continue
+            slope = (b-a)/(end-start)
+            matches = [i for i, p, _, _ in anchors
+                       if start <= i <= end and abs(p-a-slope*(i-start)) <= tolerance]
+            if len(matches) < 3:
+                continue
+            breaches = sum(sign*(rows[i]["c"]-a-slope*(i-start)) > tolerance
+                           for i in range(start, end+1))
+            if breaches > (end-start+1)*.10:
+                continue
+            error = median(abs(rows[i][side]-a-slope*(i-start)) for i in matches)
+            score = (end-start)/len(rows) + .24*log1p(len(matches)) - .2*error/vol
+            if best is None or score > best[0]:
+                best = (score, start, end, a, b, matches)
+    if best is None:
+        return None
+    _, start, end, a, b, matches = best
+    return dict(side=side, start=rows[start]["t"], end=rows[end]["t"],
+                start_price=a, end_price=b, start_index=start, end_index=end,
+                slope_per_bar=(b-a)/(end-start), touches=[rows[i]["t"] for i in matches])
+
+
+def structure_pair(top, bottom, rows, vol):
+    if not top or not bottom:
+        return None
+    start = max(top["start_index"], bottom["start_index"])
+    end = min(top["end_index"], bottom["end_index"])
+    span = end-start
+    if span < max(5, .12*len(rows)):
+        return None
+    def price(line, i):
+        return line["start_price"] + (i-line["start_index"])*line["slope_per_bar"]
+    opening = price(top, start)-price(bottom, start)
+    closing = price(top, end)-price(bottom, end)
+    if min(opening, closing) < .6*vol:
+        return None
+    upper, lower = (line["slope_per_bar"]*span for line in (top, bottom))
+    if closing < .78*opening and upper <= .3*vol and lower >= -.3*vol:
+        kind = "triangle"
+    elif max(abs(upper), abs(lower)) < .55*vol:
+        kind = "horizontal_range"
+    elif (upper*lower > 0 and min(abs(upper), abs(lower)) >= .55*vol
+          and abs(closing-opening) < .25*opening):
+        kind = "ascending_channel" if upper > 0 else "descending_channel"
+    else:
+        return None
+    end_price = rows[end]["c"]
+    breakout = None
+    for i in range(end+2, len(rows)):
+        pair = rows[i-1:i+1]
+        if all(bar["c"] > price(top, k)+.32*vol for k, bar in enumerate(pair, i-1)):
+            breakout = dict(direction="above", confirmed=rows[i]["t"],
+                            boundary_price=round(price(top, i), 5))
+        elif all(bar["c"] < price(bottom, k)-.32*vol for k, bar in enumerate(pair, i-1)):
+            breakout = dict(direction="below", confirmed=rows[i]["t"],
+                            boundary_price=round(price(bottom, i), 5))
+        if breakout:
+            break
+    return dict(kind=kind, start=rows[start]["t"], end=rows[end]["t"],
+                opening_width=opening, closing_width=closing,
+                last_formation_close=end_price, observed_breakout=breakout)
+
+
+def event_interval(bar, tf, stamp):
+    at = stamp(bar["t"])
+    if tf in MINUTES:
+        return at, at + timedelta(minutes=MINUTES[tf])
+    end = stamp(bar["end"]) if "end" in bar else at + timedelta(days=1)
+    return at, end
+
+
+def scan(rows, tf, scale, stamp):
+    if len(rows) < 8:
+        return dict(status="insufficient_bars", bars=len(rows)), []
+    ranges = [max(b["h"]-b["l"], abs(b["h"]-a["c"]), abs(b["l"]-a["c"]))
+              for a, b in zip(rows, rows[1:])]
+    vol = max(.001, median(ranges))
+    low, high = min(b["l"] for b in rows), max(b["h"] for b in rows)
+    radius = min(7, max(2, round(sqrt(len(rows))/4)))
+    points = swing_points(rows, radius, vol)
+    lines = [fit_boundary(rows, points, side, vol) for side in ("h", "l")]
+    pair = structure_pair(*lines, rows, vol)
+    typical_wick = median((b["h"]-max(b["o"], b["c"]) +
+                           min(b["o"], b["c"])-b["l"])/2 for b in rows)
+    width = max(.002, min(.57*vol, .12*vol + .65*typical_wick + .014*(high-low)))
+    clusters = []
+    for p in sorted(points, key=lambda p: p[1]):
+        if not clusters or p[1]-clusters[-1][0][1] > width:
+            clusters.append([])
+        clusters[-1].append(p)
+    prices = [b["c"] for b in rows]
+    ordered_closes = sorted(prices)
+    close_buckets = Counter(round(close/width) for close in prices)
+    density = sorted(close_buckets, key=lambda k: (-close_buckets[k], k))
+    concentration = []
+    for bucket in density:
+        if close_buckets[bucket] < max(4, .035*len(rows)):
+            break
+        if any(abs(bucket-item["bucket"]) <= 1 for item in concentration):
+            continue
+        members = [i for i, price in enumerate(prices) if round(price/width) == bucket]
+        if members[-1]-members[0] < .18*len(rows):
+            continue
+        concentration.append(dict(bucket=bucket, low=min(prices[i] for i in members),
+                                  high=max(prices[i] for i in members),
+                                  center=median(prices[i] for i in members),
+                                  close_bars=len(members), first=rows[members[0]]["t"],
+                                  last=rows[members[-1]]["t"]))
+        if len(concentration) == 3:
+            break
+    for item in concentration:
+        del item["bucket"]
+    zones = []
+    for cluster in clusters:
+        indices, values, sides, prominences = zip(*cluster)
+        center = median(values)
+        extreme = min(abs(center-low), abs(center-high)) <= .45*vol
+        near_boundary = bool(pair and pair["kind"] == "horizontal_range" and
+                             any(abs(center-line["end_price"]) <= width for line in lines))
+        if len(cluster) < 2 and not extreme and max(prominences) < 2.5*vol:
+            continue
+        first, last = min(indices), max(indices)
+        pad = max(.001, min(width*.25, typical_wick*.4))
+        floor, ceiling = min(values)-pad, max(values)+pad
+        dwell = (bisect_left(ordered_closes, ceiling) -
+                 bisect_left(ordered_closes, floor))
+        observations = sorted((i, side) for i, _, side, _ in cluster)
+        flip = any(a != b and j-i > radius and
+                   (max(prices[i:j]) > ceiling+vol or min(prices[i:j]) < floor-vol)
+                   for (i, a), (j, b) in zip(observations, observations[1:]))
+        formation = (last-first)/max(1, len(rows)-1)
+        reaction = median(prominences)/vol
+        straightness = 1-min(1, (max(values)-min(values))/width)
+        recency = last/max(1, len(rows)-1)
+        breakout = None
+        if len(cluster) >= 2:
+            for i in range(last+2, len(rows)):
+                previous, current = prices[i-1:i+1]
+                if "h" in sides and min(previous, current) > ceiling+.45*vol:
+                    breakout = dict(direction="above", confirmed=rows[i]["t"])
+                elif "l" in sides and max(previous, current) < floor-.45*vol:
+                    breakout = dict(direction="below", confirmed=rows[i]["t"])
+                if breakout:
+                    break
+        score = (1.1*log1p(len(cluster)) + 1.35*formation +
+                 .7*min(3, reaction) + .45*straightness +
+                 .65*min(1, 12*dwell/len(rows)) + .7*extreme +
+                 .85*near_boundary + .55*flip + .15*recency)
+        zones.append(dict(center=center, low=floor, high=ceiling, score=score,
+                          tf=tf, scale=scale, first_reaction=rows[first]["t"],
+                          last_reaction=rows[last]["t"], dwell_bars=dwell,
+                          formation_fraction=round(formation, 4),
+                          median_swing_prominence_pips=round(median(prominences)*100, 2),
+                          straightness=round(straightness, 3),
+                          range_boundary=near_boundary, window_extreme=extreme,
+                          role_transition=flip, sides=sorted(set(sides)), observed_breakout=breakout,
+                          tolerance=width,
+                          events=[event_interval(rows[i], tf, stamp) for i in set(indices)]))
+    families = {}
+    for side in ("h", "l"):
+        values = [p[1] for p in points if p[2] == side][-12:]
+        changes = [b-a for a, b in zip(values, values[1:])]
+        up = sum(x > .2*vol for x in changes)
+        down = sum(x < -.2*vol for x in changes)
+        families[side] = dict(higher=up, lower=down, comparisons=len(changes))
+    major_swings = sorted(sorted(points, key=lambda p: p[3], reverse=True)[:12])
+    origins = []
+    for i in range(len(rows)-3):
+        move = rows[i+3]["c"]-rows[i]["c"]
+        if abs(move) >= 3.5*vol:
+            origins.append((abs(move), i, move))
+    origins.sort(reverse=True)
+    selected_origins = []
+    origin_indices = []
+    for _, i, move in origins:
+        if any(abs(i-j) <= 3 for j in origin_indices):
+            continue
+        origin_indices.append(i)
+        selected_origins.append(dict(time=rows[i]["t"], price=rows[i]["c"],
+                                     move_pips=round(100*move, 2),
+                                     observed_through=rows[i+3]["t"]))
+        if len(selected_origins) == 3:
+            break
+    return (dict(status="observed", bars=len(rows), start=rows[0]["t"],
+                 end=rows[-1]["t"], volatility=round(vol, 5), range=[low, high],
+                 boundaries=[line for line in lines if line], structure=pair,
+                 swing_sequence=families, move_origins=selected_origins,
+                 concentration_zones=concentration,
+                 swings=[dict(time=rows[i]["t"], price=p, side=side)
+                         for i, p, side, _ in major_swings],
+                 horizontal_levels=[round(z["center"], 5)
+                                    for z in sorted(zones,key=lambda z:-z["score"])[:8]]),
+            sorted(zones, key=lambda z: -z["score"])[:24])
+
+
+def consolidate(zones):
+    groups = []
+    for zone in sorted(zones, key=lambda z: -z["score"]):
+        for group in groups:
+            anchor = group[0]
+            smaller = min(zone["tolerance"], anchor["tolerance"])
+            if abs(zone["center"]-anchor["center"]) <= .65*smaller:
+                group.append(zone)
+                break
+        else:
+            groups.append([zone])
+    output = []
+    for group in groups:
+        anchor = group[0]
+        intervals = sorted({event for z in group for event in z["events"]})
+        # A coarse candle overlapping several distinct fine events does not
+        # join those events or add another reaction.
+        accepted = []
+        for start, end in sorted(intervals, key=lambda x: (x[1]-x[0], x[0])):
+            if not any(start < b and end > a for a, b in accepted):
+                accepted.append((start, end))
+        frames = sorted({z["tf"] for z in group}, key=list(WINDOWS).index)
+        views = sorted({(z["tf"], z["scale"]) for z in group})
+        score = anchor["score"] + .25*log1p(len(views)-1) + .3*log1p(len(frames)-1)
+        output.append(dict(
+            {k: v for k, v in anchor.items() if k not in {"events", "tolerance", "score"}},
+            salience=round(score, 3), timeframes=frames, views=views,
+            independent_reactions=len(accepted),
+            first_reaction=min(z["first_reaction"] for z in group),
+            last_reaction=max(z["last_reaction"] for z in group),
+            role_transition=any(z["role_transition"] for z in group)))
+    return sorted(output, key=lambda z: -z["salience"])
+
+
+def reactions(zone, rows, support, times):
+    """Observe disjoint 5-minute visits with 60 minutes of continuous follow-up."""
+    floor, ceiling = zone["low"], zone["high"]
+    sign = 1 if support else -1
+    entry = ceiling if support else floor
+    prior_outside = lambda b: b["c"] > ceiling if support else b["c"] < floor
+    touch = lambda b: b["l"] <= ceiling and b["h"] >= floor
+    gap = timedelta(minutes=5)
+    thresholds = (10, 15, 20)
+    hit_counts = dict.fromkeys(thresholds, 0)
+    adverse_at_hit = {p: [] for p in thresholds}
+    moves, adverse = [], []
+    visits = dwell = censored = 0
+    next_index = 1
+    armed = prior_outside(rows[0]) if rows else False
+    for i in range(1, len(rows)):
+        bar = rows[i]
+        if times[i]-times[i-1] != gap:
+            armed = prior_outside(bar)
+            continue
+        if i < next_index:
+            continue
+        if not armed or not touch(bar):
+            armed = prior_outside(bar)
+            continue
+        armed = False
+        visits += 1
+        next_index = i+13
+        if i+12 >= len(rows) or times[i+12]-times[i] != 12*gap:
+            censored += 1
+            continue
+        follow = rows[i+1:i+13]
+        dwell += sum(floor <= b["c"] <= ceiling for b in rows[i:i+13])*5
+        # Touch-bar favorable highs/lows are excluded because their order is
+        # unknown. Its adverse extreme and the hit-bar adverse extreme count.
+        worst = max(0, sign*(entry-bar["l" if support else "h"])*100)
+        best = 0
+        observed_hits = set()
+        for b in follow:
+            worst = max(worst, sign*(entry-b["l" if support else "h"])*100)
+            best = max(best, sign*(b["h" if support else "l"]-entry)*100)
+            for p in thresholds:
+                if p not in observed_hits and best >= p-1e-8:
+                    observed_hits.add(p)
+                    hit_counts[p] += 1
+                    adverse_at_hit[p].append(worst)
+        moves.append(best)
+        adverse.append(worst)
+    return dict(visits=visits, samples=len(moves), censored=censored,
+                horizon_minutes=60, assumed_entry_price=round(entry, 5),
+                hit_counts_pips=hit_counts, dwell_minutes=dwell,
+                median_favorable_pips=round(median(moves), 2) if moves else None,
+                median_adverse_pips=round(median(adverse), 2) if adverse else None,
+                median_adverse_through_hit_pips={
+                    p: round(median(values), 2) if values else None
+                    for p, values in adverse_at_hit.items()})
+
+
+def select_distinct(zones):
+    selected = []
+    for z in zones:
+        if all(z["high"] < s["low"] or z["low"] > s["high"] for s in selected):
+            selected.append(z)
+        if len(selected) == 3:
+            break
+    return selected
+
+
+def analyze(frames, latest, stamp):
+    windows, zones = {}, []
+    for tf, periods in WINDOWS.items():
+        rows = frames[tf]
+        times = [stamp(b["t"]) for b in rows]
+        views = windows[tf] = {}
+        if not rows:
+            views["status"] = "no_completed_bars"
+            continue
+        starts = set()
+        short_index = None
+        for scale, days in zip(("short", "medium", "long"), periods):
+            index = bisect_left(times, times[-1]-timedelta(days=days)) if days else 0
+            # A calendar-short window can contain a weekend or just one month.
+            index = min(index, max(0, len(rows)-8))
+            if index in starts:
+                views[scale] = dict(status="same_available_history", bars=len(rows)-index)
+                continue
+            starts.add(index)
+            if scale == "short":
+                short_index = index
+            views[scale], local = scan(rows[index:], tf, scale, stamp)
+            views[scale]["requested_calendar_days"] = days
+            zones.extend(local)
+        short = views["short"]
+        long = views["long"]
+        if short.get("status") != "observed":
+            continue
+        low, high = short["range"]
+        vol = short["volatility"]
+        reasons = []
+        if latest < low-vol or latest > high+vol:
+            reasons.append("outside_recent_range")
+        if high-low >= 9*vol and abs(rows[-1]["c"]-rows[short_index]["c"]) >= .55*(high-low):
+            reasons.append("large_displacement")
+        if not any(abs(price-latest) <= 2*vol for price in short["horizontal_levels"]):
+            reasons.append("no_nearby_visible_short_level")
+        if len(short["horizontal_levels"]) < 2:
+            reasons.append("few_visible_short_levels")
+        if long.get("range") and not long["range"][0] <= latest <= long["range"][1]:
+            reasons.append("outside_long_display")
+        if reasons:
+            views["expansion"] = dict(reasons=reasons, bars=len(rows),
+                                      additional_history_available=0 not in starts)
+            if 0 not in starts:
+                views["extended"], extended = scan(rows, tf, "extended", stamp)
+                zones.extend(extended)
+    horizontal = consolidate(zones)
+    a, b = {}, {}
+    times5 = [stamp(bar["t"]) for bar in frames["5min"]]
+    min5 = min((bar["l"] for bar in frames["5min"]), default=float("inf"))
+    max5 = max((bar["h"] for bar in frames["5min"]), default=-float("inf"))
+    for label, sign in (("support", -1), ("resistance", 1)):
+        eligible = [dict(z, distance_pips=round(abs(z["center"]-latest)*100, 2))
+                    for z in horizontal if sign*(z["center"]-latest) > 0
+                    and z["salience"] >= 2.4]
+        a[label] = select_distinct(sorted(eligible, key=lambda z: (-z["salience"], z["distance_pips"])))
+        observed = []
+        for z in eligible:
+            if z["high"] < min5 or z["low"] > max5:
+                continue
+            stats = reactions(z, frames["5min"], sign < 0, times5)
+            if stats["samples"] >= 3 and stats["hit_counts_pips"][10] >= 1:
+                observed.append(dict(z, observations=stats))
+        def observed_score(z):
+            s = z["observations"]
+            h = s["hit_counts_pips"]
+            return ((h[10]+h[15]+h[20])/(s["samples"]+3) +
+                    .2*log1p(s["samples"]) - min(100, s["median_adverse_pips"])/100)
+        b[label] = select_distinct(sorted(observed, key=lambda z: (-observed_score(z), z["distance_pips"])))
+    return dict(version="2.0", windows=windows, horizontal_zones=horizontal[:60],
+                limit_candidates=dict(A=a, B=b,
+                    B_coverage=dict(start=frames["5min"][0]["t"] if times5 else None,
+                                    end=frames["5min"][-1]["t"] if times5 else None,
+                                    completed_bars=len(times5)),
+                    overlap={
+                    side: [x["center"] for x in a[side] if any(
+                        x["low"] <= y["high"] and y["low"] <= x["high"] for y in b[side])]
+                    for side in a},
+                    B_observation_method="Retrospective, same-sample discovery; 5m OHLC, disjoint visits, 60m contiguous follow-up, adverse extreme includes hit candle; no fills/spread modeled."))

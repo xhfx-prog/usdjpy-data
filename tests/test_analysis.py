@@ -45,13 +45,22 @@ class StructureTests(unittest.TestCase):
         self.assertNotEqual(report["market_structure"]["directional_bias"], "UP_CANDIDATE")
         self.assertIn("UNVALIDATED", report["session_calendar"]["session_effect_probabilities"])
 
-    def test_sr_zones_never_chain_into_broad_unusable_bands(self):
+    def test_visible_bands_are_distinct_and_ranked_by_salience(self):
         report, _ = self.calculate("2026-11-03T23:04:00+09:00")
-        both = report["market_structure"]["support_resistance"]
-        for direction in ("support", "resistance"):
-            for item in both[direction]:
-                self.assertLessEqual(item["high"]-item["low"], 0.0651,
-                                     "S/R band incorrectly merged unrelated price structures")
+        market = report["market_structure"]
+        candidates = market["visible_chart"]["limit_candidates"]
+        self.assertEqual(market["support_resistance"], candidates["A"])
+        for zones in candidates["A"].values():
+            self.assertGreater(len(zones), 0)
+            self.assertLessEqual(len(zones), 3)
+            self.assertEqual([z["salience"] for z in zones],
+                             sorted((z["salience"] for z in zones), reverse=True))
+            for i, zone in enumerate(zones):
+                self.assertLessEqual(zone["low"], zone["center"])
+                self.assertLessEqual(zone["center"], zone["high"])
+                for other in zones[i+1:]:
+                    self.assertTrue(zone["high"] < other["low"] or
+                                    other["high"] < zone["low"])
 
     def test_older_than_ten_minutes_blocks_current_decision(self):
         report, _ = self.calculate("2026-11-03T23:20:00+09:00")

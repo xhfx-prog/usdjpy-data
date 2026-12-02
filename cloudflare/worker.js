@@ -2,6 +2,7 @@
 const REPO = "xhfx-prog/usdjpy-data";
 const ROOT = `https://raw.githubusercontent.com/${REPO}/main/data/`;
 const VERSION = "2026-11-29-weekly-session";
+const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const STALE_MS = 120000;
 const MAX = 2000;
 const PERIOD = {
@@ -516,7 +517,7 @@ async function recentMinuteArchive() {
   if (!Array.isArray(sessions) || !sessions.length) {
     throw Error("GITHUB_MINUTE_HISTORY_INDEX_EMPTY");
   }
-  const selected = sessions.slice(0, 6);
+  const selected = sessions.slice(0, 12);
   const parts = await Promise.all(selected.map(async session => {
     if (typeof session.path !== "string" ||
         !session.path.startsWith("data/history_1min/") ||
@@ -525,7 +526,7 @@ async function recentMinuteArchive() {
     }
     return saved(session.path, 1);
   }));
-  return merge([], parts.flat()).slice(0, 6500);
+  return merge([], parts.flat()).slice(0, 15000);
 }
 
 function confirmedDaily(rows, now = Date.now()) {
@@ -554,9 +555,9 @@ async function analysisWithFreshPython(env, args = {}) {
       four_hour_bars: Math.max(48, count(args.four_hour_bars, 48)),
       daily_bars: Math.max(200, count(args.daily_bars, 1))
     }),
-    history({interval: "1h", size: 1200}),
+    history({interval: "1h", size: 3600}, 3600),
     recentMinuteArchive(),
-    history({interval: "1day", size: Math.min(MAX, Math.max(220, count(args.daily_bars, 1)))})
+    history({interval: "1day", size: 3000}, 3000)
       .catch(error => ({values: [], error: String(error.message).slice(0, 160)}))
   ]);
   if (!live.freshness_ok && fxSessionOpen(Date.now())) throw Error("STALE_CURRENT_1MIN");
@@ -564,10 +565,10 @@ async function analysisWithFreshPython(env, args = {}) {
   if (!current || current.datetime !== live.latest_confirmed_1min_bar) {
     throw Error("LIVE_1MIN_MISMATCH");
   }
-  const hours = completed(merge(live.series["1h"].values, archiveHours.values), 60).slice(0, MAX);
-  const days = confirmedDaily(merge(live.series["1day"].values, archiveDays.values)).slice(0, MAX);
+  const hours = completed(merge(live.series["1h"].values, archiveHours.values), 60).slice(0, 3600);
+  const days = confirmedDaily(merge(live.series["1day"].values, archiveDays.values)).slice(0, 3000);
   const fullMinutes = completed(merge(live.series["1min"].values, archiveMinutes), 1)
-    .slice(0, 6500);
+    .slice(0, 15000);
   if (!fullMinutes.length || fullMinutes[0].datetime !== current.datetime) {
     throw Error("ARCHIVE_MINUTE_MERGE_MISMATCH");
   }
@@ -656,14 +657,14 @@ async function analysisWithFreshPython(env, args = {}) {
 
 // Historical OHLC exclusively from GitHub.
 // No Twelve Data API calls.
-async function history(args) {
+async function history(args, internalLimit) {
   const interval = args.interval || "1h";
   if (!["1h", "4h", "1day"].includes(interval)) {
     throw Error("Unsupported history interval");
   }
 
   const native = interval === "4h" ? "1h" : interval;
-  const size = count(args.size, 200);
+  const size = internalLimit === undefined ? count(args.size, 200) : internalLimit;
   const index = await github(
     `history_${native}_index.json`
   );
@@ -1156,6 +1157,15 @@ function reportProjection(data) {
         recent_progress_fraction: frame.recent_progress_fraction,
         recent_observed_width: frame.recent_observed_width}])),
     parent_direction: m.parent_direction, phase: m.phase, directional_bias: m.directional_bias,
+    limit_candidates: m.visible_chart?.limit_candidates,
+    visible_chart: m.visible_chart ? {
+      version: m.visible_chart.version,
+      windows: Object.fromEntries(Object.entries(m.visible_chart.windows).map(([frame, views]) =>
+        [frame, Object.fromEntries(Object.entries(views).map(([scale, view]) =>
+          [scale, typeof view !== "object" || view.status !== "observed" ? view :
+            {start: view.start, end: view.end, bars: view.bars, structure: view.structure,
+              horizontal_levels: view.horizontal_levels.slice(0, 3)}]))]))
+    } : null,
     support_resistance: m.support_resistance, upper_stall: m.upper_stall,
     sharp_decline_recovery: m.sharp_decline_recovery, five_minute_rebound: m.five_minute_rebound,
     overnight: latest >= six ? stats(six - 6 * 3600000, six) : {status: "NOT_YET_06_JST"},
@@ -1215,7 +1225,8 @@ async function handleMCP(request, env) {
     switch(rpc.method) {
       case "initialize":
         result = {
-          protocolVersion: VERSION,
+          protocolVersion: MCP_PROTOCOL_VERSIONS.includes(rpc.params?.protocolVersion)
+            ? rpc.params.protocolVersion : MCP_PROTOCOL_VERSIONS[0],
           capabilities:{
             tools:{listChanged:false}
           },

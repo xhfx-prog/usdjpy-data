@@ -14,12 +14,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import chart_structure
+
 JST = ZoneInfo("Asia/Tokyo")
 NY = ZoneInfo("America/New_York")
 LONDON = ZoneInfo("Europe/London")
 UTC = timezone.utc
 DATA = Path("data")
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 
 def stamp(s):
@@ -94,32 +96,30 @@ def load_market(data_dir=DATA, asof=None):
             for i in ("1min", "1h", "1day")}
     for k, v in objs.items():
         validate_source(v, k)
-    minrows = objs["1min"]["data"]["values"][:]
-    ix = safe_read(Path(data_dir) / "history_1min_index.json")
-    if ix:
-        for item in ix.get("sessions", [])[:3]:
-            p = Path(item["path"])
-            if not p.is_relative_to(Path(data_dir)) or ".." in p.parts:
-                raise ValueError("unsafe_minute_archive_path")
-            ar = safe_read(p)
-            if ar:
-                validate_source(ar, "1min")
-                minrows += ar["data"]["values"]
-    hourrows = objs["1h"]["data"]["values"][:]
-    hix = safe_read(Path(data_dir) / "history_1h_index.json")
-    if hix:
-        for item in hix.get("partitions", [])[:3]:
-            p = Path(item["path"])
-            if not p.is_relative_to(Path(data_dir)) or ".." in p.parts:
-                raise ValueError("unsafe_hour_archive_path")
-            ar = safe_read(p)
-            if ar:
-                validate_source(ar, "1h")
-                hourrows += ar["data"]["values"]
-    minute = normalized(minrows, asof, "1min")
-    hourly = normalized(hourrows, asof, "1h")
-    daily = [b for b in normalized(objs["1day"]["data"]["values"], asof, "1day")
-             if datetime.fromisoformat(b["t"]).weekday() < 5]  # exclude weekend pseudo-bars
+    def archive(interval, key, horizon, minimum):
+        index = safe_read(Path(data_dir) / f"history_{interval}_index.json")
+        rows = []
+        for item in index.get(key, []):
+            if (item.get("first", "")[:10] > asof.date().isoformat() or
+                    item.get("last", "9999")[:10] < (asof-horizon).date().isoformat()):
+                continue
+            relative = Path(item["path"])
+            if not relative.is_relative_to("data") or ".." in relative.parts:
+                raise ValueError("unsafe_archive_path")
+            partition = safe_read(Path(data_dir) / relative.relative_to("data"))
+            if partition:
+                validate_source(partition, interval)
+                rows.extend(partition["data"]["values"])
+            if len(rows) >= minimum:
+                break
+        # Prefer the latest snapshot for timestamps also found in partitions.
+        rows.extend(objs[interval]["data"]["values"])
+        return normalized(rows, asof, interval), index
+
+    minute, ix = archive("1min", "sessions", timedelta(days=30), 27000)
+    hourly, hix = archive("1h", "partitions", timedelta(days=400), 10000)
+    daily, _ = archive("1day", "partitions", timedelta(days=3653), 4000)
+    daily = [b for b in daily if datetime.fromisoformat(b["t"]).weekday() < 5]
     return minute, hourly, daily, objs, ix, hix
 
 
@@ -829,6 +829,8 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None):
     shock=shock_and_recovery(minute)
     ls=levels(h5,h15,h1,h4,daily,latest["c"])
     add_level_dwell(ls,h5)
+    # Keep the legacy level inputs for the pre-existing outlook calculations.
+    chart = analyze_visible_chart(minute, h5, h15, h1, h4, daily, asof, latest["c"])
     timeframe_states, parent_direction = multi_timeframe_structure(daily,h4,h1,h15,h5,minute)
     hour6=h1[-6:]
     ups=sum(hour6[i]["h"]>hour6[i-1]["h"] and hour6[i]["l"]>hour6[i-1]["l"]
@@ -917,7 +919,8 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None):
                             "prior_hours_rising":past_up,
                             "upper_stall":pl,
                             "sharp_decline_recovery":shock,
-                            "support_resistance":ls,
+                            "support_resistance":chart["limit_candidates"]["A"],
+                            "visible_chart":chart,
                             "phase":phase,
                             "directional_bias":bias},
         "session_calendar":session,
@@ -939,6 +942,15 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None):
            "note":"Observed price structure only. No probabilities or catalyst claims without validated inputs."}
     }
     return report
+
+
+def analyze_visible_chart(minute, m5, m15, h1, h4, daily, asof, close):
+    return chart_structure.analyze({
+        "1month": chart_structure.calendar_bars(daily, asof, monthly=True),
+        "1week": chart_structure.calendar_bars(daily, asof),
+        "1day": daily, "4h": h4, "1h": h1, "15min": m15,
+        "5min": m5, "1min": minute,
+    }, close, stamp)
 
 
 def normalized_hourly_merge(provider, aggregate_hour):

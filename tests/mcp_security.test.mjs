@@ -33,3 +33,17 @@ test("deprecated anonymous bundle endpoint has no public route",()=>{
   assert.ok(!exposed.includes('url.pathname === "/bundle"'));
   assert.ok(exposed.includes('url.pathname!=="/mcp"'));
 });
+
+test("initialize negotiates a supported MCP protocol revision",async()=>{
+  const module = await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+  for (const [requested, expected] of [
+    ["2025-06-18", "2025-06-18"], ["unknown", "2025-11-25"]
+  ]) {
+    const response = await module.default.fetch(new Request(url.origin+"/mcp", {
+      method:"POST", headers:{"content-type":"application/json"},
+      body:JSON.stringify({jsonrpc:"2.0",id:1,method:"initialize",
+        params:{protocolVersion:requested}})
+    }), {});
+    assert.equal((await response.json()).result.protocolVersion, expected);
+  }
+});

@@ -6,6 +6,8 @@ on:
     paths:
       - 'cloudflare-python/**'
       - 'analyze_usdjpy.py'
+      - 'chart_structure.py'
+      - '.github/workflows/deploy-python-worker.yml'
       - 'tests/test_python_worker_bridge.py'
       - 'tests/test_chart_geometry.py'
       - 'control/deploy_python_worker_request.json'
@@ -34,7 +36,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_chart_geometry.py' -v
 
       - name: Bundle canonical Python engine (same source, no duplicated logic)
-        run: cp analyze_usdjpy.py cloudflare-python/analyze_usdjpy.py
+        run: cp analyze_usdjpy.py chart_structure.py cloudflare-python/
 
       - uses: astral-sh/setup-uv@v6
 

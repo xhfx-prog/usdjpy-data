@@ -68,7 +68,7 @@ def fit_boundary(rows, points, side, vol):
         anchors = [anchors[round(k*(len(anchors)-1)/47)] for k in range(48)]
     tolerance = .32*vol
     sign = 1 if side == "h" else -1
-    best = None
+    candidates = []
     for j, (start, a, _, _) in enumerate(anchors):
         for end, b, _, _ in anchors[j+2:]:
             if end-start < max(5, len(rows)*.19):
@@ -78,20 +78,26 @@ def fit_boundary(rows, points, side, vol):
                        if start <= i <= end and abs(p-a-slope*(i-start)) <= tolerance]
             if len(matches) < 3:
                 continue
-            breaches = sum(sign*(rows[i]["c"]-a-slope*(i-start)) > tolerance
-                           for i in range(start, end+1))
-            if breaches > (end-start+1)*.10:
-                continue
             error = median(abs(rows[i][side]-a-slope*(i-start)) for i in matches)
             score = (end-start)/len(rows) + .24*log1p(len(matches)) - .2*error/vol
-            if best is None or score > best[0]:
-                best = (score, start, end, a, b, matches)
-    if best is None:
-        return None
-    _, start, end, a, b, matches = best
-    return dict(side=side, start=rows[start]["t"], end=rows[end]["t"],
-                start_price=a, end_price=b, start_index=start, end_index=end,
-                slope_per_bar=(b-a)/(end-start), touches=[rows[i]["t"] for i in matches])
+            candidates.append((score, start, end, a, b, matches))
+    # The score does not depend on close breaches. Test the best-fitting
+    # candidate first and stop as soon as it passes the exact candle check.
+    closes = [bar["c"] for bar in rows]
+    for _, start, end, a, b, matches in sorted(candidates, key=lambda x: -x[0]):
+        slope = (b-a)/(end-start)
+        limit = (end-start+1)*.10
+        breaches = 0
+        for offset, close in enumerate(closes[start:end+1]):
+            if sign*(close-a-slope*offset) > tolerance:
+                breaches += 1
+                if breaches > limit:
+                    break
+        else:
+            return dict(side=side, start=rows[start]["t"], end=rows[end]["t"],
+                        start_price=a, end_price=b, start_index=start, end_index=end,
+                        slope_per_bar=slope, touches=[rows[i]["t"] for i in matches])
+    return None
 
 
 def structure_pair(top, bottom, rows, vol):

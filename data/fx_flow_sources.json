@@ -1,1 +1,29 @@
-{"checked_at_utc":"2026-12-02T01:18:43.491332+00:00","bny":{"source":"https://www.bny.com/corporate/global/en/solutions/platforms/execution-services/iflow.html","status":"no_report_links","reports":[]},"ebs":{"source":"https://www.cmegroup.com/markets/ebs/fx-market-profile.html","status":"numeric_feed_not_configured","volume":null,"spread":null},"options":{"source":"https://www.cmegroup.com/markets/fx/g10/japanese-yen/quotes/options","status":"numeric_feed_not_configured","risk_reversal":null,"cvol":null},"tfx":{"source":"https://www.tfx.co.jp/kawase/document/PRT-010-CSV-003-20261201.CSV","status":"daily_exchange_statistics","market":"TFX Click 365","symbol":"USD/JPY","trade_date":"2026-12-01","volume":16219,"open_interest":358667}}
+{
+  "checked_at_utc": "2026-12-02T22:24:29.248120+00:00",
+  "bny": {
+    "source": "https://www.bny.com/corporate/global/en/solutions/platforms/execution-services/iflow.html",
+    "status": "no_report_links",
+    "reports": []
+  },
+  "ebs": {
+    "source": "https://www.cmegroup.com/markets/ebs/fx-market-profile.html",
+    "status": "numeric_feed_not_configured",
+    "volume": null,
+    "spread": null
+  },
+  "options": {
+    "source": "https://www.cmegroup.com/markets/fx/g10/japanese-yen/quotes/options",
+    "status": "numeric_feed_not_configured",
+    "risk_reversal": null,
+    "cvol": null
+  },
+  "tfx": {
+    "source": "https://www.tfx.co.jp/kawase/document/PRT-010-CSV-003-20261201.CSV",
+    "status": "daily_exchange_statistics",
+    "market": "TFX Click 365",
+    "symbol": "USD/JPY",
+    "trade_date": "2026-12-01",
+    "volume": 16219,
+    "open_interest": 358667
+  }
+}

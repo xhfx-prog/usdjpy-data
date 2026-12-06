@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {mkdtempSync, readFileSync, rmSync} from "node:fs";
 import {test} from "node:test";
 
 const code = readFileSync("cloudflare/worker.js", "utf8");
@@ -153,9 +156,9 @@ test("TFX daily availability follows observation time, with weekly data independ
 
 const scheduledStart = code.indexOf("function reportProjection");
 const scheduledEnd = code.indexOf("async function handleMCP", scheduledStart);
-const {reportBounds, reportWindow, scheduledReport} = new Function(
+const {reportBounds, reportWindow, scheduledReport, priorReportComparison} = new Function(
   slots + timeHelpers + code.slice(code.indexOf("const NY_SESSION_CLOCK"), code.indexOf("function completed")) +
-  code.slice(scheduledStart, scheduledEnd) + "return {reportBounds, reportWindow, scheduledReport};"
+  code.slice(scheduledStart, scheduledEnd) + "return {reportBounds, reportWindow, scheduledReport, priorReportComparison};"
 )();
 
 test("London opening observes UK summer time and intraday slots use JST", () => {
@@ -188,14 +191,69 @@ test("scheduled blocks have one candle identity, and overseas outlook survives t
     analysis:{market_structure:{visible_chart:{version:"2.0", windows:{},limit_candidates:{A:{},B:{}}}},
       decision:{conditional_outlook:{"24h":{samples:27}}}}, macro_evidence:{}};
   for (const profile of ["06","0830","1330"]) {
-    const result = await scheduledReport(data, profile);
+    const result = await scheduledReport(data, profile, async () => { throw Error("not found"); });
     assert.equal(result.structuredContent, undefined);
     const blocks = result.content.map(item => JSON.parse(item.text));
     assert.deepEqual(blocks.map(item => item.section), ["technical",
-      ...(profile === "06" ? [] : ["limit_candidates"]), "macro","markets","audit"]);
+      ...(profile === "06" ? [] : ["prior_report_comparison","limit_candidates"]), "macro","markets","audit"]);
     assert.equal(new Set(blocks.map(item => item.snapshot_id)).size,1);
     assert.ok(blocks.every(item => item.latest_confirmed_1min_bar === data.latest_confirmed_1min_bar));
-    assert.equal(blocks[0].data.outlook?.["24h"]?.samples, profile === "06" ? 27 : undefined);
+    assert.equal(blocks[0].data.historical_range_statistics?.["24h"]?.samples, profile === "06" ? 27 : undefined);
     assert.equal(blocks.some(item => item.section === "limit_candidates"),profile !== "06");
   }
+});
+
+test("afternoon compares the adopted morning candle and records minute evidence", async () => {
+  const prior = {schema_version:1, profile:"0830", report_date_jst:"2026-12-04",
+    snapshot_id:"a".repeat(64), adopted_bar:"2026-12-04 08:27:00", close:160.20,
+    displayed_bands:[{side:"support", low:160.10, high:160.15}]};
+  const bar = (minute, low, high, close) => ({datetime:`2026-12-04 08:${minute}:00`,low,high,close});
+  const data = {fetched_at:"2026-12-04T13:28:00+09:00",
+    latest_confirmed_1min_bar:"2026-12-04 08:30:00", live_overlay:{latest_close:160.09},
+    report_minutes:[bar(28,160.12,160.22,160.16),bar(29,160.08,160.17,160.09),bar(30,160.07,160.11,160.09)]};
+  const captured = await priorReportComparison(data,"1330", async path => {
+    assert.equal(path,"report_snapshots/2026-12-04/delivered-0830.json");
+    return prior;
+  });
+  assert.equal(captured.status,"COMPLETE");
+  assert.equal(captured.change_pips,-11);
+  assert.equal(captured.prior_band_observations[0].first_touch,"2026-12-04 08:28:00");
+  assert.equal(captured.prior_band_observations[0].first_close_beyond,"2026-12-04 08:29:00");
+  assert.equal(captured.prior_band_observations[0].first_retest_close_beyond,"2026-12-04 08:30:00");
+  assert.equal((await priorReportComparison({...data, report_minutes:data.report_minutes.slice(1)},
+    "1330", async () => prior)).status,"INCOMPLETE_PRICE_HISTORY");
+  assert.equal((await priorReportComparison(data,"1330", async () => ({...prior, report_date_jst:"2026-12-03"}))).status,
+    "PRIOR_REPORT_INVALID");
+});
+
+test("one scheduled response is saved and read by the following slot without re-fetching prices", async t => {
+  const root = mkdtempSync(join(tmpdir(),"usdjpy-report-test-"));
+  t.after(() => rmSync(root,{recursive:true,force:true}));
+  const opening = "2026-12-04 05:58:00";
+  const priorData = {fetched_at:"2026-12-04T05:59:03+09:00", market_session_status:"OPEN",
+    latest_confirmed_1min_bar:opening, report_minutes:[], series:{},
+    live_overlay:{last_confirmed_1min_start_jst:opening, latest_close:160.20},
+    analysis_integration:{python_computed_at_utc:"2026-12-03T20:59:03Z"},
+    analysis:{market_structure:{},decision:{}}, macro_evidence:{}};
+  const payload = {mcp_result:await scheduledReport(priorData,"06",async () => null),
+    displayed_bands:[{side:"support",low:160.10,high:160.15}]};
+  const archive = input => execFileSync("python3",["scripts/record_delivered_report.py","--root",root],
+    {input:JSON.stringify(input), encoding:"utf8", stdio:["pipe","pipe","pipe"]}).trim();
+  const path = archive(payload);
+  assert.equal(archive(payload),path);
+  assert.throws(() => archive({...payload, displayed_bands:[]}),/different record/);
+  const corrupted = structuredClone(payload);
+  const mixedBlock = JSON.parse(corrupted.mcp_result.content[1].text);
+  mixedBlock.snapshot_id = "a".repeat(64);
+  corrupted.mcp_result.content[1].text = JSON.stringify(mixedBlock);
+  assert.throws(() => archive(corrupted),/Mixed report snapshots/);
+
+  const next = await scheduledReport({...priorData, fetched_at:"2026-12-04T08:28:00+09:00",
+    latest_confirmed_1min_bar:"2026-12-04 08:27:00", live_overlay:{latest_close:160.45}}, "0830",
+    async () => JSON.parse(readFileSync(path,"utf8")));
+  const comparison = next.content.map(x => JSON.parse(x.text))
+    .find(x => x.section === "prior_report_comparison").data;
+  assert.equal(comparison.base_bar,opening);
+  assert.equal(comparison.change_pips,25);
+  assert.equal(comparison.status,"INCOMPLETE_PRICE_HISTORY");
 });

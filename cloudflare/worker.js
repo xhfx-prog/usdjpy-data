@@ -76,7 +76,7 @@ function merge(preferred, old) {
 // Index paths already include "data/".
 async function github(path) {
   const normalized = path.replace(/^data\//, "");
-  const currentSnapshot = /^(macro_|fx_intraday[.]json$|fx_flow_sources[.]json$|tfx_usdjpy[.]json$|cftc_positions_latest[.]json$|mof_securities_weekly[.]json$)/.test(normalized);
+  const currentSnapshot = /^(report_snapshots\/|macro_|fx_intraday[.]json$|fx_flow_sources[.]json$|tfx_usdjpy[.]json$|cftc_positions_latest[.]json$|mof_securities_weekly[.]json$)/.test(normalized);
   const url = ROOT + normalized + (currentSnapshot ? "?minute=" + Math.floor(Date.now() / 60000) : "");
   const res = await fetch(url, {
     cf: { cacheTtl: 0 }
@@ -1262,7 +1262,64 @@ function reportWindow(data, profile) {
     range_pips: pips(high.high, low.low)};
 }
 
-async function scheduledReport(data, profile) {
+async function priorReportComparison(data, profile, read = github) {
+  const day = label(Date.parse(data.fetched_at)).slice(0, 10);
+  const {previous} = reportBounds(day, profile);
+  if (!previous) return {status: "NOT_APPLICABLE"};
+  const path = `report_snapshots/${day}/delivered-${previous}.json`;
+  let prior;
+  try {
+    prior = await read(path);
+  } catch (error) {
+    return {status: "PRIOR_REPORT_UNAVAILABLE", path, error: String(error.message).slice(0, 160)};
+  }
+  const first = typeof prior?.adopted_bar === "string" ? timestamp(prior.adopted_bar) : NaN;
+  const last = timestamp(data.latest_confirmed_1min_bar);
+  const lastClose = Number(data.live_overlay.latest_close);
+  if (prior?.schema_version !== 1 || prior.report_date_jst !== day || prior.profile !== previous ||
+      !/^[a-f0-9]{64}$/.test(prior.snapshot_id) || !Number.isFinite(first) || first > last ||
+      !Number.isFinite(prior.close) || prior.close <= 0 || !Array.isArray(prior.displayed_bands) ||
+      !prior.displayed_bands.every(band => band && ["support", "resistance"].includes(band.side) &&
+        Number.isFinite(band.low) && Number.isFinite(band.high) && band.low > 0 && band.high >= band.low)) {
+    return {status: "PRIOR_REPORT_INVALID", path};
+  }
+  const pips = value => Number((value * 100).toFixed(3));
+  const comparison = {prior_snapshot_id: prior.snapshot_id, base_bar: prior.adopted_bar,
+    end_bar: data.latest_confirmed_1min_bar, start_close: prior.close, end_close: lastClose,
+    change_pips: pips(lastClose - prior.close)};
+  if (first === last) return {...comparison, status: "NO_NEW_CONFIRMED_BARS"};
+  const bars = data.report_minutes.filter(b => {
+    const at = timestamp(b.datetime);
+    return at > first && at <= last;
+  }).sort((a,b) => timestamp(a.datetime) - timestamp(b.datetime));
+  const complete = bars.length === (last - first) / 60000 &&
+    bars.every((b,i) => timestamp(b.datetime) === first + (i + 1) * 60000);
+  const levels = prior.displayed_bands.map(band => {
+    const {side, low, high} = band;
+    const touch = bars.find(b => Number(b.low) <= high && Number(b.high) >= low);
+    const closeBeyond = bars.find(b => side === "support" ? Number(b.close) < low : Number(b.close) > high);
+    const retest = closeBeyond && bars.find(b => b.datetime > closeBeyond.datetime &&
+      Number(b.low) <= high && Number(b.high) >= low &&
+      (side === "support" ? Number(b.close) < low : Number(b.close) > high));
+    const afterTouch = touch ? bars.filter(b => b.datetime > touch.datetime &&
+      (!closeBeyond || b.datetime < closeBeyond.datetime)) : [];
+    const followThrough = afterTouch.map(b => side === "support" ? Number(b.high) - high : low - Number(b.low));
+    return {side, low, high, evidence_timeframe: "1min",
+      first_touch: touch?.datetime ?? null, first_close_beyond: closeBeyond?.datetime ?? null,
+      first_retest_close_beyond: retest?.datetime ?? null,
+      favorable_excursion_pips: followThrough.length ? pips(Math.max(0, ...followThrough)) : null};
+  });
+  const extremes = bars.length ? {
+    observed_high: Math.max(...bars.map(b => Number(b.high))),
+    observed_low: Math.min(...bars.map(b => Number(b.low)))
+  } : {};
+  return {...comparison, status: complete ? "COMPLETE" : "INCOMPLETE_PRICE_HISTORY",
+    bars: bars.length, ...extremes,
+    ...(bars.length ? {observed_range_pips: pips(extremes.observed_high - extremes.observed_low)} : {}),
+    prior_band_observations: levels};
+}
+
+async function scheduledReport(data, profile, readPrior = github) {
   const base = reportProjection(data);
   const frames = REPORT_FRAMES[profile];
   const select = object => Object.fromEntries(Object.entries(object ?? {})
@@ -1270,7 +1327,7 @@ async function scheduledReport(data, profile) {
   const {decision, macro_evidence: macro, ...price} = base;
   const market = data.analysis.market_structure;
   const chart = market.visible_chart;
-  const {conditional_outlook: outlook, ...trade} = decision;
+  const {conditional_outlook: outlook} = decision;
   const outlookSummary = Object.fromEntries(Object.entries(outlook ?? {}).map(([key, value]) => {
     const {support, resistance, ...statistics} = value;
     return [key, statistics];
@@ -1290,8 +1347,8 @@ async function scheduledReport(data, profile) {
     live_overlay: price.live_overlay, phase: price.phase, parent_direction: price.parent_direction,
     directional_bias: price.directional_bias, timeframe_assessments: select(price.timeframe_assessments),
     visible_chart: chart ? {version: chart.version, windows: select(price.visible_chart.windows)} : null,
-    ...(profile === "06" ? {outlook: outlookSummary} : {
-      decision: trade, sharp_decline_recovery: price.sharp_decline_recovery
+    ...(profile === "06" ? {historical_range_statistics: outlookSummary} : {
+      sharp_decline_recovery: price.sharp_decline_recovery
     })
   };
   const macroSummary = {
@@ -1304,6 +1361,7 @@ async function scheduledReport(data, profile) {
     .filter(([file]) => file !== "fx_flow_sources.json");
   const sections = {
     technical,
+    ...(profile === "06" ? {} : {prior_report_comparison: await priorReportComparison(data, profile, readPrior)}),
     ...(profile === "06" ? {} : {limit_candidates: price.limit_candidates ?? null}),
     macro: macroSummary, markets: {cross_market: macro.cross_market},
     ...Object.fromEntries(sources.map(([file, evidence]) => [file, evidence])),

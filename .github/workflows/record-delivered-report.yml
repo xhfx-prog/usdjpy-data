@@ -1,0 +1,56 @@
+name: Record delivered USDJPY reports
+on:
+  push:
+    branches: [main]
+    paths: ['control/report_deliveries/*.json']
+  pull_request:
+    paths:
+      - 'cloudflare/worker.js'
+      - 'scripts/*report*.py'
+      - 'scripts/publish_report_deliveries.sh'
+      - 'tests/worker_analysis_integration.test.mjs'
+      - '.github/workflows/record-delivered-report.yml'
+  workflow_dispatch:
+    inputs:
+      delivery_key:
+        description: Existing delivery key to retry (YYYY-MM-DD-profile)
+        required: true
+        type: string
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: node --test tests/*.test.mjs
+      - run: bash -n scripts/publish_report_deliveries.sh
+
+  record:
+    permissions:
+      contents: write
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate and publish delivery records
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          EVENT_SHA: ${{ github.sha }}
+          DELIVERY_KEY: ${{ inputs.delivery_key }}
+        run: bash scripts/publish_report_deliveries.sh

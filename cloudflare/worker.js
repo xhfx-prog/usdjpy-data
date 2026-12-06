@@ -77,7 +77,9 @@ function merge(preferred, old) {
 async function github(path) {
   const normalized = path.replace(/^data\//, "");
   const currentSnapshot = /^(report_snapshots\/|macro_|fx_intraday[.]json$|fx_flow_sources[.]json$|tfx_usdjpy[.]json$|cftc_positions_latest[.]json$|mof_securities_weekly[.]json$)/.test(normalized);
-  const url = ROOT + normalized + (currentSnapshot ? "?minute=" + Math.floor(Date.now() / 60000) : "");
+  const inbox = /^control\/report_deliveries\/\d{4}-\d{2}-\d{2}-(06|0830|1330)\.json$/.test(normalized);
+  const root = inbox ? ROOT.slice(0, -"data/".length) : ROOT;
+  const url = root + normalized + (inbox || currentSnapshot ? "?minute=" + Math.floor(Date.now() / 60000) : "");
   const res = await fetch(url, {
     cf: { cacheTtl: 0 }
   });
@@ -1268,10 +1270,25 @@ async function priorReportComparison(data, profile, read = github) {
   if (!previous) return {status: "NOT_APPLICABLE"};
   const path = `report_snapshots/${day}/delivered-${previous}.json`;
   let prior;
+  let priorSource = "ARCHIVE";
   try {
     prior = await read(path);
-  } catch (error) {
-    return {status: "PRIOR_REPORT_UNAVAILABLE", path, error: String(error.message).slice(0, 160)};
+  } catch (archiveError) {
+    try {
+      const queued = await read(`control/report_deliveries/${day}-${previous}.json`);
+      const delivery = queued.delivery;
+      if (typeof delivery.fetched_at !== "string" || !Number.isFinite(Date.parse(delivery.fetched_at))) {
+        return {status: "PRIOR_REPORT_INVALID", path};
+      }
+      prior = {...delivery, schema_version: 1,
+        report_date_jst: label(Date.parse(delivery.fetched_at)).slice(0,10),
+        displayed_bands: queued.displayed_bands};
+      priorSource = "DELIVERY_INBOX";
+    } catch (inboxError) {
+      return {status: "PRIOR_REPORT_UNAVAILABLE", path,
+        error: String(inboxError.message).slice(0, 160),
+        archive_error: String(archiveError.message).slice(0, 160)};
+    }
   }
   const first = typeof prior?.adopted_bar === "string" ? timestamp(prior.adopted_bar) : NaN;
   const last = timestamp(data.latest_confirmed_1min_bar);
@@ -1284,7 +1301,7 @@ async function priorReportComparison(data, profile, read = github) {
     return {status: "PRIOR_REPORT_INVALID", path};
   }
   const pips = value => Number((value * 100).toFixed(3));
-  const comparison = {prior_snapshot_id: prior.snapshot_id, base_bar: prior.adopted_bar,
+  const comparison = {prior_snapshot_id: prior.snapshot_id, prior_source: priorSource, base_bar: prior.adopted_bar,
     end_bar: data.latest_confirmed_1min_bar, start_close: prior.close, end_close: lastClose,
     change_pips: pips(lastClose - prior.close)};
   if (first === last) return {...comparison, status: "NO_NEW_CONFIRMED_BARS"};
@@ -1359,14 +1376,26 @@ async function scheduledReport(data, profile, readPrior = github) {
   };
   const sources = Object.entries(macro.saved_markets ?? {})
     .filter(([file]) => file !== "fx_flow_sources.json");
+  const comparison = profile === "06" ? null : await priorReportComparison(data, profile, readPrior);
+  const audit = {analysis_integration: price.analysis_integration, twelve_data_requests: price.twelve_data_requests,
+    data_quality: price.data_quality, required_frames: frames, series_audit: select(price.series_audit)};
   const sections = {
     technical,
-    ...(profile === "06" ? {} : {prior_report_comparison: await priorReportComparison(data, profile, readPrior)}),
-    ...(profile === "06" ? {} : {limit_candidates: price.limit_candidates ?? null}),
+    ...(profile === "06" ? {} : {prior_report_comparison: comparison, limit_candidates: price.limit_candidates ?? null}),
     macro: macroSummary, markets: {cross_market: macro.cross_market},
     ...Object.fromEntries(sources.map(([file, evidence]) => [file, evidence])),
-    audit: {analysis_integration: price.analysis_integration, twelve_data_requests: price.twelve_data_requests,
-      data_quality: price.data_quality, required_frames: frames, series_audit: select(price.series_audit)}
+    audit,
+    delivery: {
+      profile, snapshot_id: snapshotId, adopted_bar: data.latest_confirmed_1min_bar,
+      fetched_at: data.fetched_at, close: price.live_overlay.latest_close,
+      report_window: reportWindowStats, prior_report_comparison: comparison,
+      audit: {data_quality: audit.data_quality, required_frames: frames,
+        observed_frames: Object.keys(technical.timeframe_assessments),
+        twelve_data_requests: audit.twelve_data_requests,
+        python_snapshot_lag_in_candles: audit.analysis_integration.python_snapshot_lag_in_candles,
+        python_recomputed: audit.analysis_integration.full_python_engine_recomputed_for_current_1min,
+        python_computed_at_utc: audit.analysis_integration.python_computed_at_utc}
+    }
   };
   // MCP text blocks carry only one copy of each section and share the immutable run identity.
   return {content: Object.entries(sections).map(([section, value]) => ({

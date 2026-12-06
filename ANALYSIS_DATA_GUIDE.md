@@ -67,3 +67,24 @@ No single timeframe establishes support/resistance purely by high/low extremes. 
 - Archives are merged/deduplicated by timestamp, and old partitions are trimmed as they exceed the retention horizon.
 - The daily archive is initially fetched once and is supplemented by a small number of recent confirmed daily candles at most once per 24 hours. Old years are not re-fetched.
 - `data/usdjpy_1day.json` is a compact, backward-compatible 200-bar view, not the historical source of truth.
+
+## Scheduled report delivery handoff
+
+After selecting the price bands for a scheduled report, write the JSON object
+with keys `delivery` and `displayed_bands` to
+`control/report_deliveries/YYYY-MM-DD-<profile>.json` on `main`. The profile is
+`06`, `0830`, or `1330`, and the date is the fetch date in JST. Copy the
+`delivery` section's `data` object from the same MCP response verbatim.
+Record each displayed band as `{"side":"support","low":160.1,"high":160.15}`
+with its actual values and side. The automation needs GitHub create-file access.
+If the file exists, read it and accept only the identical delivery and bands.
+Verify the saved file before marking the report handoff complete. An existing
+file with different content is a delivery conflict. Preserve it and report
+the conflict.
+
+The GitHub workflow validates the delivery, writes the audit and adopted report
+to `data/report_snapshots/YYYY-MM-DD/delivered-<profile>.json`, and never calls
+the market API. The next slot can also read the delivery file while archival
+is pending. An archive failure remains visible in GitHub Actions and can be
+retried using the delivery key. The legacy schedule uses its existing capture
+path until the scheduled task is migrated and the new path is verified.

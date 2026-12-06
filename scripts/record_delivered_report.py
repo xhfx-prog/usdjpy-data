@@ -31,16 +31,40 @@ def record(payload):
     technical = sections["technical"]
     overlay = technical["live_overlay"]
     close = overlay["latest_close"]
-    captured = datetime.fromisoformat(technical["fetched_at"])
+    if overlay["last_confirmed_1min_start_jst"] != adopted_bar:
+        raise ValueError("Adopted candle mismatch")
+    delivery = {
+        "profile": profile, "snapshot_id": snapshot_id, "adopted_bar": adopted_bar,
+        "fetched_at": technical["fetched_at"], "close": close,
+        "report_window": blocks[0]["report_window"], "audit": sections["audit"],
+        "prior_report_comparison": sections.get("prior_report_comparison"),
+    }
+    if "delivery" in sections:
+        compact = sections["delivery"]
+        for field in ("profile", "snapshot_id", "adopted_bar", "fetched_at", "close", "report_window",
+                      "prior_report_comparison"):
+            if delivery[field] != compact[field]:
+                raise ValueError("Compact delivery block does not match report")
+        delivery = compact
+    return delivery_record(delivery, payload["displayed_bands"])
+
+
+def delivery_record(delivery, bands):
+    profile = delivery["profile"]
+    snapshot_id = delivery["snapshot_id"]
+    adopted_bar = delivery["adopted_bar"]
+    close = delivery["close"]
+    if profile not in PROFILES or not re.fullmatch(r"[a-f0-9]{64}", snapshot_id):
+        raise ValueError("Invalid report identity")
+    captured = datetime.fromisoformat(delivery["fetched_at"])
     if captured.tzinfo is None:
         raise ValueError("Capture timestamp requires a timezone")
     fetched_at = captured.astimezone(JST)
     adopted = datetime.strptime(adopted_bar, "%Y-%m-%d %H:%M:%S").replace(tzinfo=JST)
-    if overlay["last_confirmed_1min_start_jst"] != adopted_bar or adopted + timedelta(minutes=1) > fetched_at:
+    if adopted + timedelta(minutes=1) > fetched_at or delivery["report_window"]["adopted_bar"] != adopted_bar:
         raise ValueError("Adopted candle mismatch")
     if not isinstance(close, (int, float)) or not math.isfinite(close) or close <= 0:
         raise ValueError("Invalid adopted close")
-    bands = payload["displayed_bands"]
     if not isinstance(bands, list):
         raise ValueError("Missing displayed price bands")
     for band in bands:
@@ -49,15 +73,32 @@ def record(payload):
     return {"schema_version": 1, "report_date_jst": fetched_at.date().isoformat(),
             "profile": profile, "snapshot_id": snapshot_id, "adopted_bar": adopted_bar,
             "close": close, "displayed_bands": bands,
-            "report_window": blocks[0]["report_window"], "audit": sections["audit"],
-            "prior_report_comparison": sections.get("prior_report_comparison")}
+            "report_window": delivery["report_window"], "audit": delivery["audit"],
+            "prior_report_comparison": delivery.get("prior_report_comparison")}
+
+
+def archive_input(payload, source=None):
+    if "delivery" not in payload:
+        if source:
+            raise ValueError("GitHub archive requires the compact delivery block")
+        return record(payload)
+    delivery = payload["delivery"]
+    snapshot = delivery_record(delivery, payload["displayed_bands"])
+    if source and source.stem != f'{snapshot["report_date_jst"]}-{snapshot["profile"]}':
+        raise ValueError("Inbox filename does not match report date and profile")
+    return snapshot
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path("data/report_snapshots"))
+    parser.add_argument("--inbox", type=Path)
     args = parser.parse_args()
-    snapshot = record(json.load(sys.stdin))
+    if args.inbox:
+        with args.inbox.open(encoding="utf-8") as stream:
+            snapshot = archive_input(json.load(stream), args.inbox)
+    else:
+        snapshot = archive_input(json.load(sys.stdin))
     directory = args.root / snapshot["report_date_jst"]
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"delivered-{snapshot['profile']}.json"

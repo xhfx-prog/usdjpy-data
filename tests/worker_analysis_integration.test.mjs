@@ -195,7 +195,7 @@ test("scheduled blocks have one candle identity, and overseas outlook survives t
     assert.equal(result.structuredContent, undefined);
     const blocks = result.content.map(item => JSON.parse(item.text));
     assert.deepEqual(blocks.map(item => item.section), ["technical",
-      ...(profile === "06" ? [] : ["prior_report_comparison","limit_candidates"]), "macro","markets","audit"]);
+      ...(profile === "06" ? [] : ["prior_report_comparison","limit_candidates"]), "macro","markets","audit","delivery"]);
     assert.equal(new Set(blocks.map(item => item.snapshot_id)).size,1);
     assert.ok(blocks.every(item => item.latest_confirmed_1min_bar === data.latest_confirmed_1min_bar));
     assert.equal(blocks[0].data.historical_range_statistics?.["24h"]?.samples, profile === "06" ? 27 : undefined);
@@ -239,7 +239,11 @@ test("one scheduled response is saved and read by the following slot without re-
     displayed_bands:[{side:"support",low:160.10,high:160.15}]};
   const archive = input => execFileSync("python3",["scripts/record_delivered_report.py","--root",root],
     {input:JSON.stringify(input), encoding:"utf8", stdio:["pipe","pipe","pipe"]}).trim();
+  const delivery = payload.mcp_result.content.map(item => JSON.parse(item.text))
+    .find(block => block.section === "delivery").data;
+  const queued = {delivery, displayed_bands:payload.displayed_bands};
   const path = archive(payload);
+  assert.equal(archive(queued),path);
   assert.equal(archive(payload),path);
   assert.throws(() => archive({...payload, displayed_bands:[]}),/different record/);
   const corrupted = structuredClone(payload);
@@ -256,4 +260,14 @@ test("one scheduled response is saved and read by the following slot without re-
   assert.equal(comparison.base_bar,opening);
   assert.equal(comparison.change_pips,25);
   assert.equal(comparison.status,"INCOMPLETE_PRICE_HISTORY");
+  const waitingForArchive = await priorReportComparison({
+    ...priorData, fetched_at:"2026-12-04T08:28:00+09:00",
+    latest_confirmed_1min_bar:"2026-12-04 08:27:00", live_overlay:{latest_close:160.45}
+  }, "0830", async path => {
+    if (path.startsWith("report_snapshots/")) throw Error("Not archived yet");
+    assert.equal(path,"control/report_deliveries/2026-12-04-06.json");
+    return queued;
+  });
+  assert.equal(waitingForArchive.prior_source,"DELIVERY_INBOX");
+  assert.equal(waitingForArchive.change_pips,25);
 });

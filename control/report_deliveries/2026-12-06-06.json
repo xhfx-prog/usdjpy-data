@@ -1,0 +1,48 @@
+{
+  "delivery": {
+    "profile": "06",
+    "snapshot_id": "914fcd44ccad90ef00792559032e4ade03b19c7fff31e3461999a7815f4abf35",
+    "adopted_bar": "2026-12-05 06:59:00",
+    "fetched_at": "2026-12-06T03:08:09.633Z",
+    "close": 160.71725,
+    "report_window": {
+      "start_jst": "2026-12-05 17:00:00",
+      "end_jst": "2026-12-06 06:00:00",
+      "baseline_slot": null,
+      "adopted_bar": "2026-12-05 06:59:00",
+      "status": "WEEKLY_CLOSED"
+    },
+    "prior_report_comparison": null,
+    "audit": {
+      "data_quality": {
+        "usable_for_current_trading": false,
+        "market_session_status": "WEEKLY_CLOSED",
+        "last_confirmed_1min_start_jst": "2026-12-05 06:59:00",
+        "last_close": 160.71725,
+        "price_type": "OHLC_UNSPECIFIED_BID_ASK_MID",
+        "age_minutes": 1749.16888,
+        "stale_threshold_minutes": 10,
+        "source_fetched_at_utc": "2026-12-06T03:08:09.633Z",
+        "quality_flags": [
+          "STALE_PRICE_NO_CURRENT_LEVELS"
+        ]
+      },
+      "required_frames": [
+        "1day",
+        "4h",
+        "1h"
+      ],
+      "observed_frames": [
+        "1day",
+        "4h",
+        "1h"
+      ],
+      "twelve_data_requests": 1,
+      "python_snapshot_lag_in_candles": 0,
+      "python_recomputed": true,
+      "python_computed_at_utc": "2026-12-06T03:08:10+00:00",
+      "verification_mode": "LIVE_WEEKEND_INTEGRATION_TEST_OUTSIDE_SCHEDULE"
+    }
+  },
+  "displayed_bands": []
+}

@@ -228,6 +228,14 @@ def refresh_native_candles():
             if not recent:
                 raise ValueError("No confirmed provider candles")
             saved = normalize(saved + recent, interval)
+            if interval == "4h" and len(saved) < keep:
+                for _ in range(2):
+                    oldest = parse_jst(saved[-1]["datetime"])
+                    older_end = (oldest - timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M:%S")
+                    older = fetch(interval, keep, end_date=older_end)
+                    saved = normalize(saved + [b for b in older if parse_jst(b["datetime"]) < oldest], interval)
+                    if parse_jst(saved[-1]["datetime"]) == oldest or len(saved) >= keep:
+                        break
         except (OSError, ValueError, RuntimeError) as error:
             errors[interval] = type(error).__name__
         result[interval] = saved[:keep]

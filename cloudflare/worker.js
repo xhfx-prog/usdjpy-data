@@ -550,6 +550,7 @@ async function nativeReportFrames(env, cutoff) {
     return fallback;
   }
   if (archive.source !== "Twelve Data" || archive.symbol !== "USD/JPY") return fallback;
+  const historicBackfill = new Set(archive.backfilled_4h ?? []);
   const configurations = [["5min",5,720],["15min",15,240],["4h",240,450]];
   const results = await Promise.all(configurations.map(async ([interval, minutes, size]) => {
     const step = minutes * 60000;
@@ -574,8 +575,10 @@ async function nativeReportFrames(env, cutoff) {
       } catch (_) { /* Existing history remains available for validation. */ }
     }
     const selected = rows.length >= size && timestamp(rows[0].datetime) === expected;
+    const containsBackfill = interval === "4h" && rows.some(row => historicBackfill.has(row.datetime));
     return {interval, rows: selected ? rows : null, requests,
-      status: selected ? "TWELVE_DATA_NATIVE" : "DERIVED_FALLBACK"};
+      status: !selected ? "DERIVED_FALLBACK" : containsBackfill ?
+        "TWELVE_DATA_NATIVE_WITH_HISTORICAL_1H_BACKFILL" : "TWELVE_DATA_NATIVE"};
   }));
   return {frames: Object.fromEntries(results.filter(r => r.rows).map(r => [r.interval,r.rows])),
     requests: results.reduce((total,r) => total+r.requests,0),
@@ -1515,6 +1518,8 @@ async function scheduledReport(data, profile, readPrior = github) {
         python_analysis_status: audit.analysis_integration.python_analysis_status,
         python_evaluations: audit.analysis_integration.python_evaluations,
         python_history_profile: audit.analysis_integration.python_history_profile,
+        native_candle_sources: audit.analysis_integration.native_candle_sources,
+        python_native_frames_used: audit.analysis_integration.python_native_frames_used,
         python_computed_at_utc: audit.analysis_integration.python_computed_at_utc}
     }
   };

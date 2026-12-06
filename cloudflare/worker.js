@@ -76,8 +76,10 @@ function merge(preferred, old) {
 // Index paths already include "data/".
 async function github(path) {
   const normalized = path.replace(/^data\//, "");
-  const currentSnapshot = /^(macro_|fx_intraday[.]json$|fx_flow_sources[.]json$|tfx_usdjpy[.]json$|cftc_positions_latest[.]json$|mof_securities_weekly[.]json$)/.test(normalized);
-  const url = ROOT + normalized + (currentSnapshot ? "?minute=" + Math.floor(Date.now() / 60000) : "");
+  const currentSnapshot = /^(report_snapshots\/|macro_|fx_intraday[.]json$|fx_flow_sources[.]json$|tfx_usdjpy[.]json$|cftc_positions_latest[.]json$|mof_securities_weekly[.]json$)/.test(normalized);
+  const inbox = /^control\/report_deliveries\/\d{4}-\d{2}-\d{2}-(06|0830|1330)\.json$/.test(normalized);
+  const root = inbox ? ROOT.slice(0, -"data/".length) : ROOT;
+  const url = root + normalized + (inbox || currentSnapshot ? "?minute=" + Math.floor(Date.now() / 60000) : "");
   const res = await fetch(url, {
     cf: { cacheTtl: 0 }
   });
@@ -748,6 +750,13 @@ async function history(args, internalLimit) {
   };
 }
 
+const REPORT_SLOTS = { "06": "06:00", "0830": "08:30", "1330": "13:30" };
+const REPORT_FRAMES = {
+  "06": ["1day", "4h", "1h"],
+  "0830": ["1day", "4h", "1h", "15min", "5min", "1min"],
+  "1330": ["1day", "4h", "1h", "15min", "5min", "1min"]
+};
+
 const definitions = [
   {
     name: "get_usdjpy_analysis",
@@ -764,6 +773,8 @@ const definitions = [
       type: "object",
       properties: {
         detail: { type:"string",enum:["report","legacy"],default:"report" },
+        profile: { type:"string",enum:Object.keys(REPORT_SLOTS),
+          description:"Compact scheduled report for 06:00, 08:30 or 13:30 JST." },
         minute_bars: { type:"integer",minimum:1,maximum:2000 },
         five_minute_bars: { type:"integer",minimum:1,maximum:2000 },
         fifteen_minute_bars: { type:"integer",minimum:1,maximum:2000 },
@@ -1016,11 +1027,11 @@ function tfxEvidence(data, asOf) {
   const day = new Date(asOf + 9 * 3600000).toISOString().slice(0, 10);
   const at = time => Object.fromEntries(["daily", "weekly"].map(name => [name, tfxAt(data[name], name, time)]));
   const report_windows = {};
-  for (const hour of ["06", "09"]) {
-    const reference = Date.parse(day + "T" + hour + ":00:00+09:00");
+  for (const [slot, clock] of Object.entries({...REPORT_SLOTS, "09": "09:00"})) {
+    const reference = timestamp(day + " " + clock + ":00");
     if (reference <= asOf) {
-      const statistics = data.statistics?.windows?.[day + "T" + hour + ":00:00+09:00"];
-      report_windows[hour] = {...at(reference), statistics: statistics ?? {status: "UNAVAILABLE"}};
+      const statistics = data.statistics?.windows?.[day + "T" + clock + ":00+09:00"];
+      report_windows[slot] = {...at(reference), statistics: statistics ?? {status: "UNAVAILABLE"}};
     }
   }
   return {schema_version: data.schema_version, market: data.market, symbol: data.symbol, unit: data.unit,
@@ -1038,8 +1049,8 @@ async function savedMarketEvidence(cutoff) {
         if (!data.current || !data.windows || !Number.isFinite(Date.parse(data.checked_at_utc)))
           throw Error("INVALID_CFTC_SCHEMA");
         const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-        const report_windows = Object.fromEntries(["06", "09"].map(hour => [
-          hour, data.windows[day + "T" + hour + ":00:00+09:00"] ?? {status: "UNAVAILABLE"},
+        const report_windows = Object.fromEntries(Object.entries({...REPORT_SLOTS, "09": "09:00"}).map(([slot, clock]) => [
+          slot, data.windows[day + "T" + clock + ":00+09:00"] ?? {status: "UNAVAILABLE"},
         ]));
         return [file, {source: data.source, status: data.status, checked_at_utc: data.checked_at_utc,
           current: data.current, report_windows}];
@@ -1213,6 +1224,185 @@ function reportProjection(data) {
   return projection;
 }
 
+function reportBounds(day, profile) {
+  const end = timestamp(day + " " + REPORT_SLOTS[profile] + ":00");
+  const previous = profile === "0830" ? "06" : profile === "1330" ? "0830" : null;
+  // London spot-market convention, 08:00 Europe/London on the preceding calendar day.
+  const yesterday = new Date(Date.parse(day + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
+  const londonReference = Date.parse(yesterday + "T08:00:00Z");
+  const offset = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/London",
+    hour: "2-digit", hourCycle: "h23"}).format(londonReference) === "09" ? 3600000 : 0;
+  const start = previous ? timestamp(day + " " + REPORT_SLOTS[previous] + ":00") : londonReference - offset;
+  return {start, end, previous};
+}
+
+function reportWindow(data, profile) {
+  const day = new Date(Date.parse(data.fetched_at) + 9 * 3600000).toISOString().slice(0, 10);
+  const {start, end, previous} = reportBounds(day, profile);
+  const bounds = {start_jst: label(start), end_jst: label(end), baseline_slot: previous,
+    adopted_bar: data.latest_confirmed_1min_bar};
+  if (data.market_session_status === "WEEKLY_CLOSED" && !fxSessionOpen(end - 60000)) {
+    return {...bounds, status: "WEEKLY_CLOSED"};
+  }
+  const base = data.report_minutes.find(b => timestamp(b.datetime) === start - 60000);
+  const bars = data.report_minutes.filter(b => {
+    const t = timestamp(b.datetime);
+    return t >= start && t < end;
+  }).sort((a,b) => timestamp(a.datetime) - timestamp(b.datetime));
+  if (!base || bars.length !== (end - start) / 60000 ||
+      bars.some((b,i) => timestamp(b.datetime) !== start + i * 60000)) {
+    return {...bounds, status: "INCOMPLETE_WINDOW"};
+  }
+  const last = bars.at(-1);
+  const high = bars.reduce((a,b) => Number(a.high) >= Number(b.high) ? a : b);
+  const low = bars.reduce((a,b) => Number(a.low) <= Number(b.low) ? a : b);
+  const pips = (a,b) => Number(((Number(a) - Number(b)) * 100).toFixed(3));
+  return {...bounds, status: "COMPLETE", bars: bars.length,
+    base_bar: base.datetime, end_bar: last.datetime, start_close: Number(base.close),
+    end_close: Number(last.close), change_pips: pips(last.close, base.close),
+    high: Number(high.high), high_at: high.datetime, low: Number(low.low), low_at: low.datetime,
+    range_pips: pips(high.high, low.low)};
+}
+
+async function priorReportComparison(data, profile, read = github) {
+  const day = label(Date.parse(data.fetched_at)).slice(0, 10);
+  const {previous} = reportBounds(day, profile);
+  if (!previous) return {status: "NOT_APPLICABLE"};
+  const path = `report_snapshots/${day}/delivered-${previous}.json`;
+  let prior;
+  let priorSource = "ARCHIVE";
+  try {
+    prior = await read(path);
+  } catch (archiveError) {
+    try {
+      const queued = await read(`control/report_deliveries/${day}-${previous}.json`);
+      const delivery = queued.delivery;
+      if (typeof delivery.fetched_at !== "string" || !Number.isFinite(Date.parse(delivery.fetched_at))) {
+        return {status: "PRIOR_REPORT_INVALID", path};
+      }
+      prior = {...delivery, schema_version: 1,
+        report_date_jst: label(Date.parse(delivery.fetched_at)).slice(0,10),
+        displayed_bands: queued.displayed_bands};
+      priorSource = "DELIVERY_INBOX";
+    } catch (inboxError) {
+      return {status: "PRIOR_REPORT_UNAVAILABLE", path,
+        error: String(inboxError.message).slice(0, 160),
+        archive_error: String(archiveError.message).slice(0, 160)};
+    }
+  }
+  const first = typeof prior?.adopted_bar === "string" ? timestamp(prior.adopted_bar) : NaN;
+  const last = timestamp(data.latest_confirmed_1min_bar);
+  const lastClose = Number(data.live_overlay.latest_close);
+  if (prior?.schema_version !== 1 || prior.report_date_jst !== day || prior.profile !== previous ||
+      !/^[a-f0-9]{64}$/.test(prior.snapshot_id) || !Number.isFinite(first) || first > last ||
+      !Number.isFinite(prior.close) || prior.close <= 0 || !Array.isArray(prior.displayed_bands) ||
+      !prior.displayed_bands.every(band => band && ["support", "resistance"].includes(band.side) &&
+        Number.isFinite(band.low) && Number.isFinite(band.high) && band.low > 0 && band.high >= band.low)) {
+    return {status: "PRIOR_REPORT_INVALID", path};
+  }
+  const pips = value => Number((value * 100).toFixed(3));
+  const comparison = {prior_snapshot_id: prior.snapshot_id, prior_source: priorSource, base_bar: prior.adopted_bar,
+    end_bar: data.latest_confirmed_1min_bar, start_close: prior.close, end_close: lastClose,
+    change_pips: pips(lastClose - prior.close)};
+  if (first === last) return {...comparison, status: "NO_NEW_CONFIRMED_BARS"};
+  const bars = data.report_minutes.filter(b => {
+    const at = timestamp(b.datetime);
+    return at > first && at <= last;
+  }).sort((a,b) => timestamp(a.datetime) - timestamp(b.datetime));
+  const complete = bars.length === (last - first) / 60000 &&
+    bars.every((b,i) => timestamp(b.datetime) === first + (i + 1) * 60000);
+  const levels = prior.displayed_bands.map(band => {
+    const {side, low, high} = band;
+    const touch = bars.find(b => Number(b.low) <= high && Number(b.high) >= low);
+    const closeBeyond = bars.find(b => side === "support" ? Number(b.close) < low : Number(b.close) > high);
+    const retest = closeBeyond && bars.find(b => b.datetime > closeBeyond.datetime &&
+      Number(b.low) <= high && Number(b.high) >= low &&
+      (side === "support" ? Number(b.close) < low : Number(b.close) > high));
+    const afterTouch = touch ? bars.filter(b => b.datetime > touch.datetime &&
+      (!closeBeyond || b.datetime < closeBeyond.datetime)) : [];
+    const followThrough = afterTouch.map(b => side === "support" ? Number(b.high) - high : low - Number(b.low));
+    return {side, low, high, evidence_timeframe: "1min",
+      first_touch: touch?.datetime ?? null, first_close_beyond: closeBeyond?.datetime ?? null,
+      first_retest_close_beyond: retest?.datetime ?? null,
+      favorable_excursion_pips: followThrough.length ? pips(Math.max(0, ...followThrough)) : null};
+  });
+  const extremes = bars.length ? {
+    observed_high: Math.max(...bars.map(b => Number(b.high))),
+    observed_low: Math.min(...bars.map(b => Number(b.low)))
+  } : {};
+  return {...comparison, status: complete ? "COMPLETE" : "INCOMPLETE_PRICE_HISTORY",
+    bars: bars.length, ...extremes,
+    ...(bars.length ? {observed_range_pips: pips(extremes.observed_high - extremes.observed_low)} : {}),
+    prior_band_observations: levels};
+}
+
+async function scheduledReport(data, profile, readPrior = github) {
+  const base = reportProjection(data);
+  const frames = REPORT_FRAMES[profile];
+  const select = object => Object.fromEntries(Object.entries(object ?? {})
+    .filter(([key]) => frames.includes(key)));
+  const {decision, macro_evidence: macro, ...price} = base;
+  const market = data.analysis.market_structure;
+  const chart = market.visible_chart;
+  const {conditional_outlook: outlook} = decision;
+  const outlookSummary = Object.fromEntries(Object.entries(outlook ?? {}).map(([key, value]) => {
+    const {support, resistance, ...statistics} = value;
+    return [key, statistics];
+  }));
+  const encoder = new TextEncoder();
+  const snapshot = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify([
+    profile, data.fetched_at, data.latest_confirmed_1min_bar,
+    data.analysis_integration.python_computed_at_utc, data.live_overlay
+  ])));
+  const snapshotId = Array.from(new Uint8Array(snapshot), byte => byte.toString(16).padStart(2, "0")).join("");
+  const reportWindowStats = reportWindow(data, profile);
+  const report = {profile, snapshot_id: snapshotId,
+    latest_confirmed_1min_bar: data.latest_confirmed_1min_bar,
+    market_session_status: data.market_session_status, report_window: reportWindowStats};
+  const technical = {
+    fetched_at: price.fetched_at, freshness_ok: price.freshness_ok,
+    live_overlay: price.live_overlay, phase: price.phase, parent_direction: price.parent_direction,
+    directional_bias: price.directional_bias, timeframe_assessments: select(price.timeframe_assessments),
+    visible_chart: chart ? {version: chart.version, windows: select(price.visible_chart.windows)} : null,
+    ...(profile === "06" ? {historical_range_statistics: outlookSummary} : {
+      sharp_decline_recovery: price.sharp_decline_recovery
+    })
+  };
+  const macroSummary = {
+    status: macro.status, news: macro.news, evidence: macro.report_windows[profile] ?? [],
+    economic_calendar: macro.economic_calendar,
+    economic_release_freshness: macro.economic_release_freshness,
+    economic_releases: macro.economic_releases
+  };
+  const sources = Object.entries(macro.saved_markets ?? {})
+    .filter(([file]) => file !== "fx_flow_sources.json");
+  const comparison = profile === "06" ? null : await priorReportComparison(data, profile, readPrior);
+  const audit = {analysis_integration: price.analysis_integration, twelve_data_requests: price.twelve_data_requests,
+    data_quality: price.data_quality, required_frames: frames, series_audit: select(price.series_audit)};
+  const sections = {
+    technical,
+    ...(profile === "06" ? {} : {prior_report_comparison: comparison, limit_candidates: price.limit_candidates ?? null}),
+    macro: macroSummary, markets: {cross_market: macro.cross_market},
+    ...Object.fromEntries(sources.map(([file, evidence]) => [file, evidence])),
+    audit,
+    delivery: {
+      profile, snapshot_id: snapshotId, adopted_bar: data.latest_confirmed_1min_bar,
+      fetched_at: data.fetched_at, close: price.live_overlay.latest_close,
+      report_window: reportWindowStats, prior_report_comparison: comparison,
+      audit: {data_quality: audit.data_quality, required_frames: frames,
+        observed_frames: Object.keys(technical.timeframe_assessments),
+        twelve_data_requests: audit.twelve_data_requests,
+        python_snapshot_lag_in_candles: audit.analysis_integration.python_snapshot_lag_in_candles,
+        python_recomputed: audit.analysis_integration.full_python_engine_recomputed_for_current_1min,
+        python_computed_at_utc: audit.analysis_integration.python_computed_at_utc}
+    }
+  };
+  // MCP text blocks carry only one copy of each section and share the immutable run identity.
+  return {content: Object.entries(sections).map(([section, value]) => ({
+    type: "text", text: JSON.stringify({...report, section, data: value})
+  })), isError: false};
+}
+
 async function handleMCP(request, env) {
   if (request.method !== "POST") {
     return new Response(null, {status:405});
@@ -1299,10 +1489,15 @@ async function handleMCP(request, env) {
                   impact:event.impact,actual:event.vendor_actual,forecast:event.pre_release_forecast ?? event.vendor_forecast,
                   previous:event.pre_release_previous ?? event.vendor_previous,result_status:event.result_status}))
               } : null,cross_market:macro.cross_market,intraday_evidence:macro.intraday_evidence,
-              report_windows:(()=>{const day=new Date(end+32400000).toISOString().slice(0,10);
+              report_windows:(()=>{const day=new Date(Date.parse(data.fetched_at)+32400000).toISOString().slice(0,10);
                 const six=timestamp(day+" 06:00:00"),nine=timestamp(day+" 09:00:00");
                 const select=(from,to)=>(macro.candidates||[]).filter(x=>Date.parse(x.source_timestamp_utc)>=from&&Date.parse(x.source_timestamp_utc)<to).sort((a,b)=>b.priority_score_not_causal_confidence-a.priority_score_not_causal_confidence).slice(0,8);
-                return {overnight:select(six-12*3600000,Math.min(six,end)),six_to_nine:end>=six?select(six,Math.min(nine,end)):[]};})(),
+                const windows = Object.fromEntries(Object.keys(REPORT_SLOTS).map(slot => {
+                  const bounds = reportBounds(day, slot);
+                  return [slot, select(bounds.start, Math.min(bounds.end,end))];
+                }));
+                return {...windows, overnight:select(six-12*3600000,Math.min(six,end)),
+                  six_to_nine:end>=six?select(six,Math.min(nine,end)):[]};})(),
               candidates:(macro.candidates||[]).filter(x=>Date.parse(x.source_timestamp_utc)>=start&&Date.parse(x.source_timestamp_utc)<=end)
                 .sort((a,b)=>b.priority_score_not_causal_confidence-a.priority_score_not_causal_confidence).slice(0,12),
               confirmed_catalyst:null};
@@ -1368,6 +1563,10 @@ async function handleMCP(request, env) {
         let output = data;
         let structured = data;
         if (name === "get_usdjpy_analysis") {
+          if (args.profile) {
+            result = await scheduledReport(data, args.profile);
+            break;
+          }
           output = reportProjection(data);
           const {report_minutes, ...full} = data;
           structured = args.detail === "legacy"
@@ -1464,13 +1663,15 @@ function validateToolArgs(name, args) {
     : name==="get_latest_usdjpy" ? ["interval","size"]
     : name==="get_usdjpy_analysis" || name==="get_usdjpy_bundle"
       ? ["minute_bars","five_minute_bars","fifteen_minute_bars","hourly_bars","four_hour_bars","daily_bars",
-         ...(name === "get_usdjpy_analysis" ? ["detail"] : [])]
+         ...(name === "get_usdjpy_analysis" ? ["detail","profile"] : [])]
       : [];
   if(!fields.length || Object.keys(args).some(k=>!fields.includes(k))) {
     throw Error("UNKNOWN_TOOL_OR_ARGUMENT");
   }
   for(const [k,v] of Object.entries(args)){
-    if(k==="detail"){
+    if(k==="profile"){
+      if (typeof v !== "string" || !Object.hasOwn(REPORT_SLOTS, v) || args.detail === "legacy") throw Error("INVALID_REPORT_PROFILE");
+    }else if(k==="detail"){
       if (!["report", "legacy"].includes(v)) throw Error("INVALID_DETAIL");
     }else if(k==="interval"){
       const intervals=name==="get_usdjpy_history" ?

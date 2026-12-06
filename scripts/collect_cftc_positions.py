@@ -88,8 +88,8 @@ def main():
     local = now.astimezone(JST)
     windows = {}
     for offset in (0, 1):
-        for hour in (6, 9):
-            cutoff = (local - timedelta(days=offset)).replace(hour=hour, minute=0, second=0, microsecond=0)
+        for hour, minute in ((6, 0), (8, 30), (9, 0), (13, 30)):
+            cutoff = (local - timedelta(days=offset)).replace(hour=hour, minute=minute, second=0, microsecond=0)
             if cutoff <= now:
                 windows[cutoff.isoformat()] = summary(rows, cutoff)
     status = "SOURCE_VERIFIED" if error is None else "SCHEDULED_FALLBACK" if rows else "UNAVAILABLE"

@@ -953,8 +953,12 @@ function releaseEvidence(live, saved, cutoff, now) {
     fallback_sources:fallbackCount, sources};
 }
 
-async function liveEconomicReleases(through) {
-  return Promise.all(RELEASE_SOURCES.map(async ({name, url, format}) => {
+async function liveEconomicReleases(through, profile) {
+  // Intraday slots reuse the scheduled BEA snapshot. Their immediate drivers
+  // are Japanese/Asian releases, so reserve subrequests for prior delivery reads.
+  const sources = profile && profile !== "06"
+    ? RELEASE_SOURCES.filter(source => source.format !== "bea") : RELEASE_SOURCES;
+  const live = await Promise.all(sources.map(async ({name, url, format}) => {
     const started = Date.now();
     try {
       const response = await releasePage(url);
@@ -975,6 +979,11 @@ async function liveEconomicReleases(through) {
       return { name, url, status: "UNAVAILABLE", error: message, events: [] };
     }
   }));
+  if (sources.length !== RELEASE_SOURCES.length) {
+    const {name, url} = RELEASE_SOURCES.find(source => source.format === "bea");
+    live.push({name, url, status:"UNAVAILABLE", error:"DEFERRED_TO_SCHEDULED_BEA_SNAPSHOT", events:[]});
+  }
+  return live;
 }
 
 function tfxAt(feed, name, asOf) {
@@ -1039,8 +1048,9 @@ function tfxEvidence(data, asOf) {
     statistics: data.statistics?.current ?? {status: "UNAVAILABLE"}};
 }
 
-async function savedMarketEvidence(cutoff) {
-  const files = ["fx_intraday.json", "fx_flow_sources.json", "mof_securities_weekly.json", "tfx_usdjpy.json", "cftc_positions_latest.json"];
+async function savedMarketEvidence(cutoff, profile) {
+  const files = ["fx_intraday.json", "mof_securities_weekly.json", "tfx_usdjpy.json", "cftc_positions_latest.json"];
+  if (!profile) files.push("fx_flow_sources.json");
   const entries = await Promise.all(files.map(async file => {
     try {
       const data = await github(file);
@@ -1376,7 +1386,7 @@ async function scheduledReport(data, profile, readPrior = github) {
   };
   const sources = Object.entries(macro.saved_markets ?? {})
     .filter(([file]) => file !== "fx_flow_sources.json");
-  const comparison = profile === "06" ? null : await priorReportComparison(data, profile, readPrior);
+  const comparison = profile === "06" ? null : (data.prior_report_comparison ?? await priorReportComparison(data, profile, readPrior));
   const audit = {analysis_integration: price.analysis_integration, twelve_data_requests: price.twelve_data_requests,
     data_quality: price.data_quality, required_frames: frames, series_audit: select(price.series_audit)};
   const sections = {
@@ -1461,8 +1471,11 @@ async function handleMCP(request, env) {
         if (name === "get_usdjpy_analysis") {
           data = await analysisWithFreshPython(env,args);
           const releaseCutoff = timestamp(data.latest_confirmed_1min_bar) + 60000;
-          const releaseLookup = liveEconomicReleases(releaseCutoff);
-          const marketLookup = savedMarketEvidence(releaseCutoff);
+          if (args.profile && args.profile !== "06") {
+            data.prior_report_comparison = await priorReportComparison(data, args.profile);
+          }
+          const releaseLookup = liveEconomicReleases(releaseCutoff, args.profile);
+          const marketLookup = savedMarketEvidence(releaseCutoff, args.profile);
           let scheduledReleases = [];
           try {
             const macro=await github("macro_brief_latest.json");

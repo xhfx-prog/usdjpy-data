@@ -285,3 +285,26 @@ test("one scheduled response is saved and read by the following slot without re-
   assert.equal(waitingForArchive.prior_source,"DELIVERY_INBOX");
   assert.equal(waitingForArchive.change_pips,25);
 });
+
+test("Monday comparisons exclude the known weekly closure from expected candles", async () => {
+  const prior = {schema_version:1, profile:"06", report_date_jst:"2026-12-07",
+    snapshot_id:"a".repeat(64), adopted_bar:"2026-12-05 06:59:00", close:160.20, displayed_bands:[]};
+  const base = {datetime:prior.adopted_bar, close:160.20};
+  const start = Date.parse("2026-12-07T07:00:00+09:00");
+  const bars = Array.from({length:90}, (_, i) => ({
+    datetime: new Date(start + i * 60000 + 32400000).toISOString().slice(0,19).replace("T"," "),
+    close:160.24,high:160.25,low:160.22
+  }));
+  const d = {fetched_at:"2026-12-07T08:30:01+09:00", market_session_status:"OPEN",
+    latest_confirmed_1min_bar:bars.at(-1).datetime, live_overlay:{latest_close:160.24},
+    report_minutes:[base,...bars]};
+  const fixed = reportWindow(d,"0830");
+  const actual = await priorReportComparison(d,"0830",async () => prior);
+  assert.equal(fixed.status,"COMPLETE");
+  assert.equal(fixed.scheduled_start_jst,"2026-12-07 06:00:00");
+  assert.equal(fixed.start_jst,"2026-12-07 07:00:00");
+  assert.equal(fixed.base_bar,prior.adopted_bar);
+  assert.equal(actual.status,"COMPLETE");
+  assert.equal(actual.expected_open_bars,90);
+  assert.equal(actual.change_pips,4);
+});

@@ -12,6 +12,11 @@ import analyze_usdjpy as engine
 
 JST = timezone(timedelta(hours=9))
 NOW = datetime.now(JST)
+END = NOW.replace(second=0, microsecond=0)
+if not engine.fx_hour_open(END):
+    END = END.replace(minute=59)
+    while not engine.fx_hour_open(END):
+        END -= timedelta(hours=1)
 API_ROOT = "https://api.twelvedata.com/"
 
 
@@ -37,13 +42,13 @@ def usage():
 
 
 def candles(interval, minutes, size):
-    body = request("time_series", symbol="USD/JPY", interval=interval, timezone="Asia/Tokyo", outputsize=size)
+    body = request("time_series", symbol="USD/JPY", interval=interval, timezone="Asia/Tokyo", outputsize=size, end_date=END.strftime("%Y-%m-%d %H:%M:%S"))
     rows = body.get("values", [])
     result = []
     for row in rows:
         start = datetime.fromisoformat(row["datetime"]).replace(tzinfo=JST)
         close = start + timedelta(minutes=minutes)
-        if close > NOW:
+        if close > NOW or not engine.fx_hour_open(start) or not engine.fx_hour_open(close - timedelta(seconds=1)):
             continue
         result.append({"t": row["datetime"], **{key[0]: Decimal(row[key]) for key in ("open","high","low","close")}})
     return sorted(result, key=lambda row: row["t"]), {
@@ -73,7 +78,7 @@ def compare(native, base, intervals):
 
 
 def main():
-    result = {"observed_at_jst": NOW.isoformat(), "usage_before": usage()}
+    result = {"observed_at_jst": NOW.isoformat(), "requested_through_jst": END.isoformat(), "usage_before": usage()}
     minute, m_status = candles("1min", 1, 2400)
     hourly, h_status = candles("1h", 60, 192)
     result["reference"] = {"1min": m_status, "1h": h_status}

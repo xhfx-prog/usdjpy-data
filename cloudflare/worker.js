@@ -557,7 +557,7 @@ async function analysisWithFreshPython(env, args = {}) {
       four_hour_bars: Math.max(48, count(args.four_hour_bars, 48)),
       daily_bars: Math.max(200, count(args.daily_bars, 1))
     }),
-    history({interval: "1h", size: 3600}, 3600),
+    history({interval: "1h"}, args.profile ? 2000 : 3600),
     recentMinuteArchive(),
     history({interval: "1day", size: 3000}, 3000)
       .catch(error => ({values: [], error: String(error.message).slice(0, 160)}))
@@ -579,8 +579,8 @@ async function analysisWithFreshPython(env, args = {}) {
     source: "USDJPY_MCP_FRESH_BUNDLE",
     fetched_at: live.fetched_at,
     latest_confirmed_1min_bar: current.datetime,
-    "1min": fullMinutes,
-    "1h": hours,
+    "1min": args.profile ? fullMinutes.slice(0, 3600) : fullMinutes,
+    "1h": args.profile ? hours.slice(0, 1800) : hours,
     "1day": days
   };
   const cpuLimit = /cpuLimitExceeded|exceeded CPU time limit|exceeded (its )?resources/i;

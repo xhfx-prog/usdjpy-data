@@ -69,17 +69,20 @@ def fit_boundary(rows, points, side, vol):
     tolerance = .32*vol
     sign = 1 if side == "h" else -1
     candidates = []
+    row_count = len(rows)
+    min_span = max(5, row_count*.19)
     for j, (start, a, _, _) in enumerate(anchors):
-        for end, b, _, _ in anchors[j+2:]:
-            if end-start < max(5, len(rows)*.19):
+        for k in range(j + 2, len(anchors)):
+            end, b, _, _ = anchors[k]
+            if end-start < min_span:
                 continue
             slope = (b-a)/(end-start)
-            matches = [i for i, p, _, _ in anchors
-                       if start <= i <= end and abs(p-a-slope*(i-start)) <= tolerance]
+            matches = [i for i, p, _, _ in anchors[j:k+1]
+                       if abs(p-a-slope*(i-start)) <= tolerance]
             if len(matches) < 3:
                 continue
             error = median(abs(rows[i][side]-a-slope*(i-start)) for i in matches)
-            score = (end-start)/len(rows) + .24*log1p(len(matches)) - .2*error/vol
+            score = (end-start)/row_count + .24*log1p(len(matches)) - .2*error/vol
             candidates.append((score, start, end, a, b, matches))
     # The score does not depend on close breaches. Test the best-fitting
     # candidate first and stop as soon as it passes the exact candle check.

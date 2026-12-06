@@ -2,7 +2,7 @@ name: Compare native Twelve Data candles
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/probe-native-candles.yml']
+    paths: ['.github/workflows/probe-native-candles.yml', 'scripts/probe_native_candles.py']
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,1 +1,1 @@
-{"request_id":"bootstrap-native-intraday-paged-v2","native_only":true,"reason":"Verify and publish paged native 4h history"}
+{"request_id":"bootstrap-native-intraday-history-v3","native_only":true,"reason":"Publish native 4h with older bars reconstructed once on the provider UTC grid"}

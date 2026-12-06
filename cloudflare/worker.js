@@ -1261,14 +1261,23 @@ function reportBounds(day, profile) {
 
 function reportWindow(data, profile) {
   const day = new Date(Date.parse(data.fetched_at) + 9 * 3600000).toISOString().slice(0, 10);
-  const {start, end, scheduledEnd, previous} = reportBounds(day, profile);
-  const bounds = {start_jst: label(start), end_jst: label(end), baseline_slot: previous,
+  const {start: scheduledStart, end, scheduledEnd, previous} = reportBounds(day, profile);
+  let start = scheduledStart;
+  while (start < end && !fxSessionOpen(start)) {
+    start = Math.min(end, (Math.floor(start / 3600000) + 1) * 3600000);
+  }
+  const bounds = {start_jst: label(start < end ? start : scheduledStart), end_jst: label(end), baseline_slot: previous,
+    ...(start > scheduledStart && start < end ? {scheduled_start_jst: label(scheduledStart)} : {}),
     ...(end !== scheduledEnd ? {scheduled_end_jst: label(scheduledEnd), session_end: "NY_WEEKLY_CLOSE"} : {}),
     adopted_bar: data.latest_confirmed_1min_bar};
   if (data.market_session_status === "WEEKLY_CLOSED" && !fxSessionOpen(end - 60000)) {
     return {...bounds, status: "WEEKLY_CLOSED"};
   }
-  const base = data.report_minutes.find(b => timestamp(b.datetime) === start - 60000);
+  let baselineTime = start - 60000;
+  if (start !== scheduledStart) {
+    for (let hours = 0; hours < 72 && !fxSessionOpen(baselineTime); hours++) baselineTime -= 3600000;
+  }
+  const base = data.report_minutes.find(b => timestamp(b.datetime) === baselineTime);
   const bars = data.report_minutes.filter(b => {
     const t = timestamp(b.datetime);
     return t >= start && t < end;
@@ -1336,7 +1345,7 @@ async function priorReportComparison(data, profile, read = github) {
   const last = timestamp(data.latest_confirmed_1min_bar);
   const lastClose = Number(data.live_overlay.latest_close);
   if (prior?.schema_version !== 1 || prior.report_date_jst !== day || prior.profile !== previous ||
-      !/^[a-f0-9]{64}$/.test(prior.snapshot_id) || !Number.isFinite(first) || first > last ||
+      !/^[a-f0-9]{64}$/.test(prior.snapshot_id) || !Number.isFinite(first) || !Number.isFinite(last) || first > last || last-first > 7*86400000 ||
       !Number.isFinite(prior.close) || prior.close <= 0 || !Array.isArray(prior.displayed_bands) ||
       !prior.displayed_bands.every(band => band && ["support", "resistance"].includes(band.side) &&
         Number.isFinite(band.low) && Number.isFinite(band.high) && band.low > 0 && band.high >= band.low)) {
@@ -1351,8 +1360,15 @@ async function priorReportComparison(data, profile, read = github) {
     const at = timestamp(b.datetime);
     return at > first && at <= last;
   }).sort((a,b) => timestamp(a.datetime) - timestamp(b.datetime));
-  const complete = bars.length === (last - first) / 60000 &&
-    bars.every((b,i) => timestamp(b.datetime) === first + (i + 1) * 60000);
+  const expected = [];
+  for (let hour = Math.floor((first + 60000) / 3600000) * 3600000; hour <= last; hour += 3600000) {
+    if (!fxSessionOpen(hour)) continue;
+    for (let at = Math.max(hour, first + 60000); at <= Math.min(last, hour + 3540000); at += 60000) {
+      expected.push(at);
+    }
+  }
+  const complete = bars.length === expected.length &&
+    bars.every((b,i) => timestamp(b.datetime) === expected[i]);
   const levels = prior.displayed_bands.map(band => {
     const {side, low, high} = band;
     const touch = bars.find(b => Number(b.low) <= high && Number(b.high) >= low);
@@ -1373,7 +1389,7 @@ async function priorReportComparison(data, profile, read = github) {
     observed_low: Math.min(...bars.map(b => Number(b.low)))
   } : {};
   return {...comparison, status: complete ? "COMPLETE" : "INCOMPLETE_PRICE_HISTORY",
-    bars: bars.length, ...extremes,
+    bars: bars.length, expected_open_bars: expected.length, ...extremes,
     ...(bars.length ? {observed_range_pips: pips(extremes.observed_high - extremes.observed_low)} : {}),
     prior_band_observations: levels};
 }

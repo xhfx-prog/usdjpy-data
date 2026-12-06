@@ -311,8 +311,8 @@ def main():
     windows = {}
     for offset in (0, 1):
         day = now.date() - timedelta(days=offset)
-        for hour in (6, 9):
-            cutoff = datetime.combine(day, clock_time(hour), tzinfo=JST)
+        for hour, minute in ((6, 0), (8, 30), (9, 0), (13, 30)):
+            cutoff = datetime.combine(day, clock_time(hour, minute), tzinfo=JST)
             if cutoff <= now:
                 windows[cutoff.isoformat()] = tfx_statistics(result, cutoff)
     result["statistics"] = {"current": tfx_statistics(result, now), "windows": windows}

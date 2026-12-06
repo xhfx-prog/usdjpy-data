@@ -124,7 +124,10 @@ test("calendar reconciliation keeps forecasts separate and matches only the exac
 
 const tfxStart = code.indexOf("function tfxAt(");
 const tfxEnd = code.indexOf("async function savedMarketEvidence(", tfxStart);
-const tfxEvidence = new Function(code.slice(tfxStart, tfxEnd) + "return tfxEvidence;")();
+const slots = code.slice(code.indexOf("const REPORT_SLOTS"), code.indexOf("const definitions"));
+const timeHelpers = code.slice(code.indexOf("function timestamp"), code.indexOf("function valid"));
+const tfxEvidence = new Function(slots + timeHelpers +
+  code.slice(tfxStart, tfxEnd) + "return tfxEvidence;")();
 
 test("TFX daily availability follows observation time, with weekly data independent", () => {
   const older = {trade_date: "2026-11-25", publication_date_jst: "2026-11-26",
@@ -140,8 +143,59 @@ test("TFX daily availability follows observation time, with weekly data independ
   }, Date.parse("2026-11-27T00:00:00Z"));
   assert.equal(evidence.report_windows["06"].daily.latest.volume, 20307);
   assert.equal(evidence.report_windows["09"].daily.latest.volume, 9034);
+  assert.equal(evidence.report_windows["0830"].daily.latest.volume, 9034);
+  assert.equal(evidence.report_windows["1330"], undefined);
   assert.equal(evidence.daily.status, "LATEST_PUBLISHED");
   assert.equal(evidence.weekly.status, "SCHEDULED_FALLBACK");
   assert.equal(evidence.weekly.latest.sell_open_interest, 358202);
   assert.equal(evidence.report_windows["06"].weekly.latest.buy_open_interest, 133289);
+});
+
+const scheduledStart = code.indexOf("function reportProjection");
+const scheduledEnd = code.indexOf("async function handleMCP", scheduledStart);
+const {reportBounds, reportWindow, scheduledReport} = new Function(
+  slots + timeHelpers + code.slice(code.indexOf("const NY_SESSION_CLOCK"), code.indexOf("function completed")) +
+  code.slice(scheduledStart, scheduledEnd) + "return {reportBounds, reportWindow, scheduledReport};"
+)();
+
+test("London opening observes UK summer time and intraday slots use JST", () => {
+  assert.equal(new Date(reportBounds("2026-07-08", "06").start).toISOString(), "2026-07-07T07:00:00.000Z");
+  assert.equal(new Date(reportBounds("2026-12-04", "06").start).toISOString(), "2026-12-03T08:00:00.000Z");
+  assert.equal(new Date(reportBounds("2026-12-04", "1330").start).toISOString(), "2026-12-03T23:30:00.000Z");
+});
+
+test("report window requires all minutes and distinguishes weekly closure", () => {
+  const start = Date.parse("2026-12-04T06:00:00+09:00");
+  const report_minutes = Array.from({length:151}, (_, i) => ({
+    datetime: new Date(start + (i - 1) * 60000 + 32400000).toISOString().slice(0,19).replace("T"," "),
+    close:160+i/100, high:160+i/100, low:160+i/100
+  }));
+  const data = {fetched_at:"2026-12-04T08:30:02+09:00", market_session_status:"OPEN",
+    latest_confirmed_1min_bar:report_minutes.at(-1).datetime, report_minutes};
+  const complete = reportWindow(data,"0830");
+  assert.equal(complete.status,"COMPLETE");
+  assert.equal(complete.bars,150);
+  assert.equal(complete.change_pips,150);
+  assert.equal(reportWindow({...data, report_minutes:report_minutes.slice(0,-1)},"0830").status,"INCOMPLETE_WINDOW");
+  assert.equal(reportWindow({...data, fetched_at:"2026-12-06T08:30:00+09:00",
+    market_session_status:"WEEKLY_CLOSED"},"0830").status,"WEEKLY_CLOSED");
+});
+
+test("scheduled blocks have one candle identity, and overseas outlook survives text projection", async () => {
+  const data = {fetched_at:"2026-12-06T06:00:00+09:00", market_session_status:"WEEKLY_CLOSED",
+    latest_confirmed_1min_bar:"2026-12-05 06:59:00", report_minutes: [], series:{},
+    live_overlay:{latest_close:160.7}, analysis_integration:{python_computed_at_utc:"2026-12-05T21:00:00Z"},
+    analysis:{market_structure:{visible_chart:{version:"2.0", windows:{},limit_candidates:{A:{},B:{}}}},
+      decision:{conditional_outlook:{"24h":{samples:27}}}}, macro_evidence:{}};
+  for (const profile of ["06","0830","1330"]) {
+    const result = await scheduledReport(data, profile);
+    assert.equal(result.structuredContent, undefined);
+    const blocks = result.content.map(item => JSON.parse(item.text));
+    assert.deepEqual(blocks.map(item => item.section), ["technical",
+      ...(profile === "06" ? [] : ["limit_candidates"]), "macro","markets","audit"]);
+    assert.equal(new Set(blocks.map(item => item.snapshot_id)).size,1);
+    assert.ok(blocks.every(item => item.latest_confirmed_1min_bar === data.latest_confirmed_1min_bar));
+    assert.equal(blocks[0].data.outlook?.["24h"]?.samples, profile === "06" ? 27 : undefined);
+    assert.equal(blocks.some(item => item.section === "limit_candidates"),profile !== "06");
+  }
 });

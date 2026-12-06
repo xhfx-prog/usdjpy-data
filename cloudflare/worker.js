@@ -1273,9 +1273,27 @@ function reportWindow(data, profile) {
     const t = timestamp(b.datetime);
     return t >= start && t < end;
   }).sort((a,b) => timestamp(a.datetime) - timestamp(b.datetime));
-  if (!base || bars.length !== (end - start) / 60000 ||
+  const expected = (end - start) / 60000;
+  if (!base || bars.length !== expected ||
       bars.some((b,i) => timestamp(b.datetime) !== start + i * 60000)) {
-    return {...bounds, status: "INCOMPLETE_WINDOW"};
+    const observed = new Set(bars.map(b => timestamp(b.datetime)));
+    const missingExamples = [];
+    for (let at = start; at < end && missingExamples.length < 8; at += 60000) {
+      if (!observed.has(at)) missingExamples.push(label(at));
+    }
+    const observedHigh = bars.length ? Math.max(...bars.map(b => Number(b.high))) : null;
+    const observedLow = bars.length ? Math.min(...bars.map(b => Number(b.low))) : null;
+    const fixedEnd = bars.at(-1);
+    const endpointsObserved = base && fixedEnd && timestamp(fixedEnd.datetime) === end - 60000;
+    return {...bounds, status: "INCOMPLETE_WINDOW", expected_bars: expected,
+      observed_bars: observed.size, missing_bars: expected - observed.size,
+      missing_bar_examples_jst: missingExamples, missing_baseline_bar: !base,
+      observed_high: observedHigh, observed_low: observedLow,
+      observed_range_pips: bars.length ? Number(((observedHigh-observedLow)*100).toFixed(3)) : null,
+      observed_first_bar: bars[0]?.datetime ?? null, observed_last_bar: fixedEnd?.datetime ?? null,
+      ...(endpointsObserved ? {base_bar: base.datetime, end_bar: fixedEnd.datetime,
+        start_close: Number(base.close), end_close: Number(fixedEnd.close),
+        change_pips: Number(((Number(fixedEnd.close)-Number(base.close))*100).toFixed(3))} : {})};
   }
   const last = bars.at(-1);
   const high = bars.reduce((a,b) => Number(a.high) >= Number(b.high) ? a : b);

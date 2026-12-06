@@ -1,1 +1,13 @@
-{"recorded_at_utc":"2026-12-02T12:02:47.380670+00:00","run_id":"46877105605","run_url":"https://github.com/xhfx-prog/usdjpy-data/actions/runs/46877105605","event":"push","request_sequence":5,"expected_worker_blob_sha":"ec69b592583b09c1d432cb070086e53927c39616","actual_worker_blob_sha":"4da120331ab124df16d600c7fb57e03549ce8a13","github_sha":"d6a6589d77ade211d6af58e674185bbb691a5c81","deploy_outcome":"success","mcp_verification_outcome":"success","job_state_before_audit":"success"}
+{
+  "recorded_at_utc": "2026-12-06T03:07:45.781061+00:00",
+  "run_id": "47601617137",
+  "run_url": "https://github.com/xhfx-prog/usdjpy-data/actions/runs/47601617137",
+  "event": "push",
+  "request_sequence": 5,
+  "expected_worker_blob_sha": "ec69b592583b09c1d432cb070086e53927c39616",
+  "actual_worker_blob_sha": "4dad361a0f6379db993d79a7a14fc965e00c1557",
+  "github_sha": "9976ab6b58847c6a70558d8bd362cd15c64a16a1",
+  "deploy_outcome": "success",
+  "mcp_verification_outcome": "success",
+  "job_state_before_audit": "success"
+}

@@ -207,9 +207,35 @@ def verify_archive_gaps():
 NATIVE_KEEP = {"5min": 800, "15min": 320, "4h": 600}
 
 
+def historical_native_aligned_four_hour(before, count):
+    hourly = normalize([bar for path in sorted(HOURS.glob("*.json"), reverse=True)[:8]
+                        for bar in values(path)], "1h")
+    grouped = {}
+    for bar in hourly:
+        at = parse_jst(bar["datetime"])
+        start = at - timedelta(hours=(at.hour - 1) % 4)
+        if start + timedelta(hours=4) <= before:
+            grouped.setdefault(start, []).append((at, bar))
+    output = []
+    for start, group in sorted(grouped.items(), reverse=True):
+        group.sort(key=lambda pair: pair[0])
+        if [at for at, _ in group] != [start + timedelta(hours=i) for i in range(4)]:
+            continue
+        rows = [bar for _, bar in group]
+        output.append({"datetime": rows[0]["datetime"], "open": rows[0]["open"],
+                       "high": max(rows, key=lambda bar: float(bar["high"]))["high"],
+                       "low": min(rows, key=lambda bar: float(bar["low"]))["low"],
+                       "close": rows[-1]["close"]})
+        if len(output) >= count:
+            break
+    return output
+
+
 def refresh_native_candles():
     path = DATA / "usdjpy_native_intraday.json"
-    previous = read(path).get("series", {})
+    prior = read(path)
+    previous = prior.get("series", {})
+    backfilled = set(prior.get("backfilled_4h", []))
     result, errors = {}, {}
     for interval, keep in NATIVE_KEEP.items():
         saved = normalize(previous.get(interval, []), interval)
@@ -228,6 +254,8 @@ def refresh_native_candles():
             if not recent:
                 raise ValueError("No confirmed provider candles")
             saved = normalize(saved + recent, interval)
+            if interval == "4h":
+                backfilled.difference_update(bar["datetime"] for bar in recent)
             if interval == "4h" and len(saved) < keep:
                 for _ in range(2):
                     oldest = parse_jst(saved[-1]["datetime"])
@@ -238,9 +266,14 @@ def refresh_native_candles():
                         break
         except (OSError, ValueError, RuntimeError) as error:
             errors[interval] = type(error).__name__
+        if interval == "4h" and saved and len(saved) < keep:
+            older = historical_native_aligned_four_hour(parse_jst(saved[-1]["datetime"]), keep-len(saved))
+            backfilled.update(bar["datetime"] for bar in older)
+            saved = normalize(saved + older, interval)
         result[interval] = saved[:keep]
     store(path, {"source": "Twelve Data", "symbol": "USD/JPY", "timezone": "Asia/Tokyo",
-                 "fetched_at": NOW.isoformat(), "series": result, "errors": errors})
+                 "fetched_at": NOW.isoformat(), "series": result, "errors": errors,
+                 "backfilled_4h": sorted(backfilled & {bar["datetime"] for bar in result["4h"]})})
     print("Native candle counts:", json.dumps({key: len(rows) for key, rows in result.items()}))
     if errors and not any(result.values()):
         raise RuntimeError("Native candles are unavailable")

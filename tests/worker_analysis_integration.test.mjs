@@ -165,6 +165,12 @@ test("London opening observes UK summer time and intraday slots use JST", () => 
   assert.equal(new Date(reportBounds("2026-07-08", "06").start).toISOString(), "2026-07-07T07:00:00.000Z");
   assert.equal(new Date(reportBounds("2026-12-04", "06").start).toISOString(), "2026-12-03T08:00:00.000Z");
   assert.equal(new Date(reportBounds("2026-12-04", "1330").start).toISOString(), "2026-12-03T23:30:00.000Z");
+  const winterMonday = reportBounds("2026-12-07", "06");
+  assert.equal(new Date(winterMonday.start).toISOString(),"2026-12-04T08:00:00.000Z");
+  assert.equal(new Date(winterMonday.end).toISOString(),"2026-12-04T22:00:00.000Z");
+  const summerMonday = reportBounds("2026-07-06", "06");
+  assert.equal(new Date(summerMonday.start).toISOString(),"2026-07-03T07:00:00.000Z");
+  assert.equal(new Date(summerMonday.end).toISOString(),"2026-07-03T21:00:00.000Z");
 });
 
 test("report window requires all minutes and distinguishes weekly closure", () => {

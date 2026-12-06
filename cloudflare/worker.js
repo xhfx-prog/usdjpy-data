@@ -1235,21 +1235,32 @@ function reportProjection(data) {
 }
 
 function reportBounds(day, profile) {
-  const end = timestamp(day + " " + REPORT_SLOTS[profile] + ":00");
+  const scheduledEnd = timestamp(day + " " + REPORT_SLOTS[profile] + ":00");
   const previous = profile === "0830" ? "06" : profile === "1330" ? "0830" : null;
-  // London spot-market convention, 08:00 Europe/London on the preceding calendar day.
-  const yesterday = new Date(Date.parse(day + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
-  const londonReference = Date.parse(yesterday + "T08:00:00Z");
+  if (previous) {
+    return {start: timestamp(day + " " + REPORT_SLOTS[previous] + ":00"),
+      end: scheduledEnd, scheduledEnd, previous};
+  }
+  // London spot-market convention, 08:00 Europe/London on the previous weekday.
+  const yesterday = new Date(Date.parse(day + "T00:00:00Z") - 86400000);
+  const weekday = yesterday.getUTCDay();
+  const skippedWeekend = weekday === 0 || weekday === 6;
+  if (skippedWeekend) yesterday.setUTCDate(yesterday.getUTCDate() - (weekday === 0 ? 2 : 1));
+  const londonDate = yesterday.toISOString().slice(0,10);
+  const londonReference = Date.parse(londonDate + "T08:00:00Z");
   const offset = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/London",
     hour: "2-digit", hourCycle: "h23"}).format(londonReference) === "09" ? 3600000 : 0;
-  const start = previous ? timestamp(day + " " + REPORT_SLOTS[previous] + ":00") : londonReference - offset;
-  return {start, end, previous};
+  const fridayEvening = Date.parse(londonDate + "T21:00:00Z");
+  const end = skippedWeekend
+    ? fridayEvening + (fxSessionOpen(fridayEvening) ? 3600000 : 0) : scheduledEnd;
+  return {start: londonReference - offset, end, scheduledEnd, previous};
 }
 
 function reportWindow(data, profile) {
   const day = new Date(Date.parse(data.fetched_at) + 9 * 3600000).toISOString().slice(0, 10);
-  const {start, end, previous} = reportBounds(day, profile);
+  const {start, end, scheduledEnd, previous} = reportBounds(day, profile);
   const bounds = {start_jst: label(start), end_jst: label(end), baseline_slot: previous,
+    ...(end !== scheduledEnd ? {scheduled_end_jst: label(scheduledEnd), session_end: "NY_WEEKLY_CLOSE"} : {}),
     adopted_bar: data.latest_confirmed_1min_bar};
   if (data.market_session_status === "WEEKLY_CLOSED" && !fxSessionOpen(end - 60000)) {
     return {...bounds, status: "WEEKLY_CLOSED"};

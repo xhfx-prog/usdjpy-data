@@ -584,7 +584,9 @@ async function analysisWithFreshPython(env, args = {}) {
     "1day": days
   };
   const cpuLimit = /cpuLimitExceeded|exceeded CPU time limit|exceeded (its )?resources/i;
+  let pythonEvaluations = 0;
   async function evaluatePython(payload) {
+    pythonEvaluations++;
     const request = new Request("https://usdjpy-python-engine.internal/analyze", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
@@ -651,6 +653,7 @@ async function analysisWithFreshPython(env, args = {}) {
       python_snapshot_source: "PYTHON_WORKER_INLINE",
       full_python_engine_recomputed_for_current_1min: true,
       python_engine_was_run_on_live_request: true,
+      python_evaluations: pythonEvaluations,
       python_snapshot_matches_current_1min: true,
       python_snapshot_lag_in_candles: 0,
       requires_on_demand_python_refresh: false,
@@ -1415,6 +1418,8 @@ async function scheduledReport(data, profile, readPrior = github) {
         twelve_data_requests: audit.twelve_data_requests,
         python_snapshot_lag_in_candles: audit.analysis_integration.python_snapshot_lag_in_candles,
         python_recomputed: audit.analysis_integration.full_python_engine_recomputed_for_current_1min,
+        python_evaluations: audit.analysis_integration.python_evaluations,
+        python_history_profile: audit.analysis_integration.python_history_profile,
         python_computed_at_utc: audit.analysis_integration.python_computed_at_utc}
     }
   };

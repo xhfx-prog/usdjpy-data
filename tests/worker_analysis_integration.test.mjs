@@ -185,7 +185,15 @@ test("report window requires all minutes and distinguishes weekly closure", () =
   assert.equal(complete.status,"COMPLETE");
   assert.equal(complete.bars,150);
   assert.equal(complete.change_pips,150);
-  assert.equal(reportWindow({...data, report_minutes:report_minutes.slice(0,-1)},"0830").status,"INCOMPLETE_WINDOW");
+  const early = reportWindow({...data, report_minutes:report_minutes.slice(0,-1)},"0830");
+  assert.equal(early.status,"INCOMPLETE_WINDOW");
+  assert.equal(early.missing_bars,1);
+  assert.equal(Object.hasOwn(early,"change_pips"),false);
+  const interiorGap = reportWindow({...data, report_minutes:report_minutes.filter((_,i) => i!==40)},"0830");
+  assert.equal(interiorGap.status,"INCOMPLETE_WINDOW");
+  assert.equal(interiorGap.missing_bars,1);
+  assert.equal(interiorGap.change_pips,150);
+  assert.equal(interiorGap.observed_range_pips,149);
   assert.equal(reportWindow({...data, fetched_at:"2026-12-06T08:30:00+09:00",
     market_session_status:"WEEKLY_CLOSED"},"0830").status,"WEEKLY_CLOSED");
 });

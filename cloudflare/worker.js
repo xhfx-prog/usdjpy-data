@@ -600,26 +600,39 @@ async function analysisWithFreshPython(env, args = {}) {
     }
     return response.json();
   }
-  let python, historyProfile = "LIVE_BOUNDED";
+  let python, analysisError, historyProfile = "LIVE_BOUNDED";
   try {
     python = await evaluatePython(input);
   } catch (error) {
-    if (!cpuLimit.test(String(error.message))) throw error;
-    // Keep the same live reference candle and disclose the shorter history.
-    historyProfile = "LIVE_CPU_REDUCED";
-    python = await evaluatePython({...input,
-      "1min": input["1min"].slice(0, 2000),
-      "1h": input["1h"].slice(0, 1000),
-      "1day": input["1day"].slice(0, 1000)
-    });
+    if (args.profile) {
+      // A scheduled call still serves confirmed prices and macro evidence.
+      analysisError = cpuLimit.test(String(error.message)) ? "PYTHON_CPU_LIMIT" : "PYTHON_UNAVAILABLE";
+    } else {
+      if (!cpuLimit.test(String(error.message))) throw error;
+      historyProfile = "LIVE_CPU_REDUCED";
+      python = await evaluatePython({...input,
+        "1min": input["1min"].slice(0, 2000),
+        "1h": input["1h"].slice(0, 1000),
+        "1day": input["1day"].slice(0, 1000)
+      });
+    }
   }
-  if (python.execution !== "CLOUDFLARE_PYTHON_WORKER_INLINE" ||
+  if (!analysisError && (python?.execution !== "CLOUDFLARE_PYTHON_WORKER_INLINE" ||
       python.full_python_engine_recomputed !== true ||
       python.analysis_input_latest_confirmed_1min_start_jst !== current.datetime ||
       python.analysis?.data_quality?.last_confirmed_1min_start_jst !== current.datetime ||
-      Number(python.analysis.data_quality.last_close) !== Number(current.close)) {
-    throw Error("PYTHON_INLINE_RESULT_VALIDATION_FAILED");
+      Number(python.analysis.data_quality.last_close) !== Number(current.close))) {
+    if (!args.profile) throw Error("PYTHON_INLINE_RESULT_VALIDATION_FAILED");
+    python = null;
+    analysisError = "PYTHON_RESULT_MISMATCH";
   }
+  const marketStatus = fxSessionOpen(Date.now()) ? "OPEN" : "WEEKLY_CLOSED";
+  const analysis = python?.analysis ?? {
+    market_structure: {}, decision: {},
+    data_quality: {usable_for_current_trading: false, market_session_status: marketStatus,
+      last_confirmed_1min_start_jst: current.datetime, last_close: Number(current.close),
+      quality_flags: [analysisError]}
+  };
   const historyNotes = {
     daily_archive_error: archiveDays.error ?? null,
     daily_input_oldest: days.at(-1)?.datetime ?? null,
@@ -644,24 +657,25 @@ async function analysisWithFreshPython(env, args = {}) {
     fetched_at: live.fetched_at,
     latest_confirmed_1min_bar: current.datetime,
     freshness_ok: live.freshness_ok,
-    market_session_status: fxSessionOpen(Date.now()) ? "OPEN" : "WEEKLY_CLOSED",
+    market_session_status: marketStatus,
     twelve_data_requests: live.twelve_data_requests,
     twelve_cache_hit: live.twelve_cache_hit,
     archive_write_performed: false,
     analysis_integration: {
       python_engine: "analyze_usdjpy.py (Cloudflare Python Worker)",
-      python_snapshot_source: "PYTHON_WORKER_INLINE",
-      full_python_engine_recomputed_for_current_1min: true,
+      python_snapshot_source: analysisError ? "UNAVAILABLE" : "PYTHON_WORKER_INLINE",
+      python_analysis_status: analysisError ?? "COMPLETE",
+      full_python_engine_recomputed_for_current_1min: !analysisError,
       python_engine_was_run_on_live_request: true,
       python_evaluations: pythonEvaluations,
-      python_snapshot_matches_current_1min: true,
-      python_snapshot_lag_in_candles: 0,
+      python_snapshot_matches_current_1min: !analysisError,
+      python_snapshot_lag_in_candles: analysisError ? null : 0,
       requires_on_demand_python_refresh: false,
-      no_current_signal_from_stale_python_decision: false,
-      analysis_input_latest_confirmed_1min_start_jst: current.datetime,
-      python_computed_at_utc: python.analysis.generated_at_utc,
-      python_input_bar_counts: python.input_bar_counts,
-      python_history_profile: historyProfile,
+      no_current_signal_from_stale_python_decision: Boolean(analysisError),
+      analysis_input_latest_confirmed_1min_start_jst: analysisError ? null : current.datetime,
+      python_computed_at_utc: python?.analysis?.generated_at_utc ?? null,
+      python_input_bar_counts: python?.input_bar_counts ?? null,
+      python_history_profile: analysisError ? null : historyProfile,
       history: historyNotes,
       single_mcp_call_completed: true
     },
@@ -673,7 +687,7 @@ async function analysisWithFreshPython(env, args = {}) {
       latest_close: Number(current.close)
     },
     series,
-    analysis: python.analysis,
+    analysis,
     report_minutes: fullMinutes
   };
 }
@@ -1452,6 +1466,7 @@ async function scheduledReport(data, profile, readPrior = github) {
         twelve_data_requests: audit.twelve_data_requests,
         python_snapshot_lag_in_candles: audit.analysis_integration.python_snapshot_lag_in_candles,
         python_recomputed: audit.analysis_integration.full_python_engine_recomputed_for_current_1min,
+        python_analysis_status: audit.analysis_integration.python_analysis_status,
         python_evaluations: audit.analysis_integration.python_evaluations,
         python_history_profile: audit.analysis_integration.python_history_profile,
         python_computed_at_utc: audit.analysis_integration.python_computed_at_utc}

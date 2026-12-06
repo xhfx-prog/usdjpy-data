@@ -74,7 +74,11 @@ def normalize(rows, interval):
                 dt = parse_jst(stamp)
                 if is_closed(dt.astimezone(UTC)):
                     continue
-                if dt + timedelta(minutes=1 if interval == "1min" else 60) > NOW.astimezone(JST):
+                duration = {"1min": 1, "5min": 5, "15min": 15, "1h": 60, "4h": 240}[interval]
+                end = dt + timedelta(minutes=duration)
+                if end > NOW.astimezone(JST) or is_closed(end.astimezone(UTC) - timedelta(microseconds=1)):
+                    continue
+                if interval == "4h" and (dt.hour % 4 != 1 or dt.minute != 0 or dt.second != 0):
                     continue
             unique[stamp] = {k: row[k] for k in ("datetime", "open", "high", "low", "close")}
         except (ValueError, KeyError, TypeError):
@@ -200,6 +204,45 @@ def verify_archive_gaps():
           "source": "Twelve Data", "gaps": summaries})
 
 
+NATIVE_KEEP = {"5min": 800, "15min": 320, "4h": 600}
+
+
+def refresh_native_candles():
+    path = DATA / "usdjpy_native_intraday.json"
+    previous = read(path).get("series", {})
+    result, errors = {}, {}
+    for interval, keep in NATIVE_KEEP.items():
+        saved = normalize(previous.get(interval, []), interval)
+        try:
+            # Small inclusive overlap preserves late confirmations and provider corrections.
+            latest = parse_jst(saved[0]["datetime"]) if saved else None
+            gap = NOW.astimezone(JST) - latest if latest else None
+            duration = {"5min": 5, "15min": 15, "4h": 240}[interval]
+            count = min(keep * 2, max(8, int(gap.total_seconds() / 60 / duration) + 4)) if gap else keep * 2
+            end = NOW.astimezone(JST).replace(second=0, microsecond=0)
+            if is_closed(end):
+                end = end.replace(minute=59)
+                while is_closed(end):
+                    end -= timedelta(hours=1)
+            recent = fetch(interval, count, end_date=end.strftime("%Y-%m-%d %H:%M:%S"))
+            if not recent:
+                raise ValueError("No confirmed provider candles")
+            saved = normalize(saved + recent, interval)
+        except (OSError, ValueError, RuntimeError) as error:
+            errors[interval] = type(error).__name__
+        result[interval] = saved[:keep]
+    store(path, {"source": "Twelve Data", "symbol": "USD/JPY", "timezone": "Asia/Tokyo",
+                 "fetched_at": NOW.isoformat(), "series": result, "errors": errors})
+    print("Native candle counts:", json.dumps({key: len(rows) for key, rows in result.items()}))
+    if errors and not any(result.values()):
+        raise RuntimeError("Native candles are unavailable")
+
+
+if "--native-only" in sys.argv:
+    refresh_native_candles()
+    raise SystemExit(0)
+
+
 if "--verify-archive-gaps" in sys.argv:
     verify_archive_gaps()
     raise SystemExit(0)
@@ -209,6 +252,10 @@ if is_closed(NOW):
     print("FX weekend: no API requests")
     raise SystemExit(0)
 
+try:
+    refresh_native_candles()
+except RuntimeError as error:
+    print("Native candles:", str(error))
 state = read(STATE_PATH)
 errors = []
 today = NOW.astimezone(JST).date()

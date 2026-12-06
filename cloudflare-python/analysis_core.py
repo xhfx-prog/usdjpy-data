@@ -30,8 +30,17 @@ def analyze_payload(payload, now=None):
     market_open = engine.fx_hour_open(now)
     if age_seconds < -1 or (market_open and age_seconds > 120):
         raise ValueError("STALE_1MIN_AT_PYTHON_COMPUTE")
+    native = {}
+    cutoff = engine.stamp(latest) + timedelta(minutes=1)
+    supplied = payload.get("native_frames", {})
+    for interval, size in {"5min": 720, "15min": 240, "4h": 450}.items():
+        rows = supplied.get(interval)
+        if isinstance(rows, list) and len(rows) == size:
+            confirmed = engine.normalized(rows, cutoff, interval)
+            if len(confirmed) == size:
+                native[interval] = confirmed
     report = engine.evaluate(minute, hourly, daily, now,
-                             sources={"fetched_at":payload.get("fetched_at")})
+                             sources={"fetched_at":payload.get("fetched_at")}, native_frames=native)
     if report["data_quality"]["last_confirmed_1min_start_jst"] != latest:
         raise ValueError("PYTHON_RESULT_LAST_CANDLE_MISMATCH")
     return {
@@ -42,6 +51,7 @@ def analyze_payload(payload, now=None):
         "analysis_input_latest_confirmed_1min_start_jst": latest,
         "age_seconds_at_compute": round(age_seconds,3),
         "history_profile": "LIVE_BOUNDED",
+        "native_frames_used": sorted(native),
         "input_bar_counts": {"1min":len(minute),"1h":len(hourly),"1day":len(daily)},
         "analysis":report
     }

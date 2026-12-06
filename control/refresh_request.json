@@ -1,6 +1,5 @@
 {
-  "request_id": "visible-chart-final-d6a6589d",
-  "requested_by": "chatgpt",
-  "reason": "Verify final visible chart analysis and publication from live provider candles",
-  "requested_at_utc": "2026-12-02T12:02:49.994Z"
+  "request_id": "bootstrap-native-intraday-v1",
+  "native_only": true,
+  "reason": "Populate verified provider-native 5min, 15min and 4h history"
 }

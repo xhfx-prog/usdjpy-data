@@ -76,7 +76,7 @@ function merge(preferred, old) {
 // Index paths already include "data/".
 async function github(path) {
   const normalized = path.replace(/^data\//, "");
-  const currentSnapshot = /^(report_snapshots\/|macro_|fx_intraday[.]json$|fx_flow_sources[.]json$|tfx_usdjpy[.]json$|cftc_positions_latest[.]json$|mof_securities_weekly[.]json$)/.test(normalized);
+  const currentSnapshot = /^(report_snapshots\/|usdjpy_native_intraday[.]json$|macro_|fx_intraday[.]json$|fx_flow_sources[.]json$|tfx_usdjpy[.]json$|cftc_positions_latest[.]json$|mof_securities_weekly[.]json$)/.test(normalized);
   const inbox = /^control\/report_deliveries\/\d{4}-\d{2}-\d{2}-(06|0830|1330)\.json$/.test(normalized);
   const root = inbox ? ROOT.slice(0, -"data/".length) : ROOT;
   const url = root + normalized + (inbox || currentSnapshot ? "?minute=" + Math.floor(Date.now() / 60000) : "");
@@ -541,10 +541,51 @@ function confirmedDaily(rows, now = Date.now()) {
   });
 }
 
+async function nativeReportFrames(env, cutoff) {
+  const fallback = {frames: {}, requests: 0, status: {}};
+  let archive;
+  try {
+    archive = await github("usdjpy_native_intraday.json");
+  } catch (_) {
+    return fallback;
+  }
+  if (archive.source !== "Twelve Data" || archive.symbol !== "USD/JPY") return fallback;
+  const configurations = [["5min",5,720],["15min",15,240],["4h",240,450]];
+  const results = await Promise.all(configurations.map(async ([interval, minutes, size]) => {
+    const step = minutes * 60000;
+    const bound = rows => merge([], completed(rows, minutes)).filter(b => {
+      const at = timestamp(b.datetime);
+      return at % step === 0 && at + step <= cutoff;
+    }).slice(0, size);
+    let rows = bound(Array.isArray(archive.series?.[interval]) ? archive.series[interval] : []);
+    let expected = Math.floor(cutoff / step) * step - step;
+    for (let i = 0; i < 7 * 1440 / minutes && !fxBarOpen(expected, minutes); i++) expected -= step;
+    let requests = 0;
+    if (rows.length && timestamp(rows[0].datetime) < expected && env.TWELVE_API_KEY) {
+      const url = new URL("https://api.twelvedata.com/time_series");
+      url.search = new URLSearchParams({symbol:"USD/JPY", interval, timezone:"Asia/Tokyo",
+        outputsize:String(Math.min(size, Math.ceil((expected-timestamp(rows[0].datetime))/step)+4)),
+        end_date:label(cutoff-60000), apikey:env.TWELVE_API_KEY});
+      requests++;
+      try {
+        const response = await fetch(url.toString(), {signal: AbortSignal.timeout(5000)});
+        const data = response.ok ? await response.json() : null;
+        if (Array.isArray(data?.values)) rows = bound(merge(data.values, rows));
+      } catch (_) { /* Existing history remains available for validation. */ }
+    }
+    const selected = rows.length >= size && timestamp(rows[0].datetime) === expected;
+    return {interval, rows: selected ? rows : null, requests,
+      status: selected ? "TWELVE_DATA_NATIVE" : "DERIVED_FALLBACK"};
+  }));
+  return {frames: Object.fromEntries(results.filter(r => r.rows).map(r => [r.interval,r.rows])),
+    requests: results.reduce((total,r) => total+r.requests,0),
+    status: Object.fromEntries(results.map(r => [r.interval,r.status]))};
+}
+
 // Real-time full canonical Python evaluation, synchronous inside ONE MCP call.
 // The private Python Worker is only reachable over a Cloudflare Service Binding.
 // On any error, fail closed; never substitute a stale GitHub Python snapshot.
-async function analysisWithFreshPython(env, args = {}) {
+async function analysisWithFreshPython(env, args = {}, readNative = nativeReportFrames) {
   if (!env.PYTHON_ANALYZER?.fetch) {
     throw Error("PYTHON_ANALYZER_SERVICE_BINDING_MISSING");
   }
@@ -574,9 +615,12 @@ async function analysisWithFreshPython(env, args = {}) {
   if (!fullMinutes.length || fullMinutes[0].datetime !== current.datetime) {
     throw Error("ARCHIVE_MINUTE_MERGE_MISMATCH");
   }
+  const native = args.profile ? await readNative(env, timestamp(current.datetime) + 60000)
+    : {frames: {}, requests: 0, status: {}};
   const input = {
     symbol: "USD/JPY",
     source: "USDJPY_MCP_FRESH_BUNDLE",
+    native_frames: native.frames,
     fetched_at: live.fetched_at,
     latest_confirmed_1min_bar: current.datetime,
     "1min": args.profile ? fullMinutes.slice(0, 3600) : fullMinutes,
@@ -643,22 +687,22 @@ async function analysisWithFreshPython(env, args = {}) {
   };
   const bars = {
     "1min": ["minute_bars", fullMinutes],
-    "5min": ["five_minute_bars", aggregate(fullMinutes, 5)],
-    "15min": ["fifteen_minute_bars", aggregate(fullMinutes, 15)],
+    "5min": ["five_minute_bars", native.frames["5min"] ?? aggregate(fullMinutes, 5)],
+    "15min": ["fifteen_minute_bars", native.frames["15min"] ?? aggregate(fullMinutes, 15)],
     "1h": ["hourly_bars", hours],
-    "4h": ["four_hour_bars", aggregate(hours, 240, 60)],
+    "4h": ["four_hour_bars", native.frames["4h"] ?? aggregate(hours, 240, 60)],
     "1day": ["daily_bars", days]
   };
   const series = Object.fromEntries(Object.entries(bars).map(([key, [arg, rows]]) =>
     [key, pack(key, rows, count(args[arg], args.detail === "legacy" ? live.series[key].returned_bars : 1),
-      live.series[key].source)]));
+      native.frames[key] ? "Twelve Data native" : live.series[key].source)]));
   return {
     symbol: "USD/JPY",
     fetched_at: live.fetched_at,
     latest_confirmed_1min_bar: current.datetime,
     freshness_ok: live.freshness_ok,
     market_session_status: marketStatus,
-    twelve_data_requests: live.twelve_data_requests,
+    twelve_data_requests: live.twelve_data_requests + native.requests,
     twelve_cache_hit: live.twelve_cache_hit,
     archive_write_performed: false,
     analysis_integration: {
@@ -674,6 +718,8 @@ async function analysisWithFreshPython(env, args = {}) {
       no_current_signal_from_stale_python_decision: Boolean(analysisError),
       analysis_input_latest_confirmed_1min_start_jst: analysisError ? null : current.datetime,
       python_computed_at_utc: python?.analysis?.generated_at_utc ?? null,
+      native_candle_sources: native.status,
+      python_native_frames_used: python?.native_frames_used ?? [],
       python_input_bar_counts: python?.input_bar_counts ?? null,
       python_history_profile: analysisError ? null : historyProfile,
       history: historyNotes,

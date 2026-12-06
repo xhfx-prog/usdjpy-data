@@ -5,7 +5,7 @@ const text=readFileSync("cloudflare/worker.js","utf8");
 const a=text.indexOf("async function analysisWithFreshPython(");
 const b=text.indexOf("// Historical OHLC exclusively from GitHub.",a);
 assert.ok(a>=0 && b>a,"Inline Python integration source exists");
-const make=new Function("bundle","history","merge","count","Request","recentMinuteArchive","confirmedDaily","pack","aggregate","MAX","completed","fxSessionOpen",
+const make=new Function("bundle","history","merge","count","Request","recentMinuteArchive","confirmedDaily","pack","aggregate","MAX","completed","fxSessionOpen","nativeReportFrames","timestamp",
  text.slice(a,b)+"return analysisWithFreshPython;");
 const candle={datetime:"2026-11-05 23:47:00",open:"158.20",high:"158.30",low:"158.19",close:"158.25"};
 const base={symbol:"USD/JPY",latest_confirmed_1min_bar:candle.datetime,
@@ -13,12 +13,12 @@ const base={symbol:"USD/JPY",latest_confirmed_1min_bar:candle.datetime,
  series:Object.fromEntries(["1min","5min","15min","1h","4h","1day"].map(interval=>
  [interval,{values:interval==="1min"?[candle]: interval==="1h"?Array(200).fill(candle):
  interval==="1day"?Array(150).fill(candle):[],returned_bars:1}]))};
-function instantiate(pyResult){
+function instantiate(pyResult, native = {frames:{},requests:0,status:{}}){
  const calls=[];
  const engine=make(async()=>base,async()=>({values:Array(1000).fill(candle)}),
   (a,b)=>a.concat(b), (v,d)=>v??d,Request,async()=>[candle],rows=>rows,
   (interval,rows,size)=>({interval,values:rows.slice(0,size),returned_bars:Math.min(size,rows.length)}),
-  rows=>rows,2000,rows=>rows,()=>true);
+  rows=>rows,2000,rows=>rows,()=>true,async()=>native,value=>Date.parse(value.replace(" ","T")+"+09:00"));
  const env={PYTHON_ANALYZER:{fetch:async request=>{
    calls.push(JSON.parse(await request.text()));
    return typeof pyResult === "function" ? pyResult(calls) : Response.json(pyResult);
@@ -130,4 +130,17 @@ test("scheduled Python CPU failure returns confirmed prices and discloses missin
  assert.equal(result.analysis_integration.python_snapshot_lag_in_candles,null);
  assert.equal(result.analysis_integration.full_python_engine_recomputed_for_current_1min,false);
  assert.deepEqual(result.analysis.market_structure,{});
+});
+
+test("scheduled calls pass native candles through and track upstream request counts", async () => {
+ const native = {frames:{"4h":[candle]},requests:2,status:{"4h":"TWELVE_DATA_NATIVE"}};
+ const reply={execution:"CLOUDFLARE_PYTHON_WORKER_INLINE",full_python_engine_recomputed:true,
+   analysis_input_latest_confirmed_1min_start_jst:candle.datetime,native_frames_used:["4h"],
+   analysis:{data_quality:{last_confirmed_1min_start_jst:candle.datetime,last_close:Number(candle.close)}}};
+ const instance=instantiate(reply,native);
+ const result=await instance.call({profile:"1330"});
+ assert.deepEqual(instance.calls[0].native_frames,native.frames);
+ assert.deepEqual(result.analysis_integration.python_native_frames_used,["4h"]);
+ assert.equal(result.twelve_data_requests,3);
+ assert.deepEqual(result.series["4h"].values,[candle]);
 });

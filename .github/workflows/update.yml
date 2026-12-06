@@ -43,6 +43,8 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = push ] && python -c 'import json,sys; sys.exit(not json.load(open("control/refresh_request.json")).get("verify_archive_gaps"))'; then
             python fetch_usdjpy.py --verify-archive-gaps
             python scripts/audit_data_quality.py --require-tfx
+          elif [ "$GITHUB_EVENT_NAME" = push ] && python -c 'import json,sys; sys.exit(not json.load(open("control/refresh_request.json")).get("native_only"))'; then
+            python fetch_usdjpy.py --native-only
           else
             python fetch_usdjpy.py
           fi

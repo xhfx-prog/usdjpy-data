@@ -74,7 +74,7 @@ def normalized(rows, asof, interval, max_invalid_fraction=0.015):
             if not (0 < lo <= op <= hi and lo <= cl <= hi):
                 raise ValueError("invalid_ohlc")
             dt = stamp(b["datetime"]) if interval != "1day" else None
-            duration = {"1min": 1, "1h": 60}.get(interval)
+            duration = {"1min": 1, "5min": 5, "15min": 15, "1h": 60, "4h": 240}.get(interval)
             if interval == "1day":
                 if b["datetime"][:10] >= asof.date().isoformat():
                     continue
@@ -817,7 +817,7 @@ def six_am_structure(minute, h1, daily, asof, h4, h5, h15):
                 for name in ("1day","4h","1h")},
             "support_resistance":levels(h5,h15,h1,h4,daily,before[-1]["c"])}
 
-def evaluate(minute, hourly, daily, asof, sources=None, extra=None):
+def evaluate(minute, hourly, daily, asof, sources=None, extra=None, native_frames=None):
     asof=asof.astimezone(JST)
     if not minute:
         raise ValueError("no_confirmed_minute_candles")
@@ -827,11 +827,12 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None):
         raise ValueError("no_open_session_minute_candles")
     latest=minute[-1]
     age=(asof-stamp(latest["t"])).total_seconds()/60
-    h5=aggregate(minute,5)
-    h15=aggregate(minute,15)
+    native_frames = native_frames or {}
+    h5=native_frames.get("5min") or aggregate(minute,5)
+    h15=native_frames.get("15min") or aggregate(minute,15)
     # Prefer the provider hour when available; fill gaps with complete 1-minute hours.
     h1=normalized_hourly_merge(hourly, aggregate(minute,60))
-    h4=aggregate(h1,240)
+    h4=native_frames.get("4h") or aggregate(h1,240)
     if len(h5)<10 or len(h1)<10 or len(daily)<50:
         raise ValueError("insufficient_confirmed_multitimeframe_history")
     pl=upper_plateau(minute,asof)

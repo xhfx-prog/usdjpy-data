@@ -1,0 +1,63 @@
+{
+  "delivery": {
+    "profile": "1330",
+    "snapshot_id": "f29719cc977c0d81b39f7e04f3b8163cf38cb1c7284fdd3200e39e1b3abb5ba1",
+    "adopted_bar": "2026-12-05 06:59:00",
+    "fetched_at": "2026-12-06T03:10:42.943Z",
+    "close": 160.71725,
+    "report_window": {
+      "start_jst": "2026-12-06 08:30:00",
+      "end_jst": "2026-12-06 13:30:00",
+      "baseline_slot": "0830",
+      "adopted_bar": "2026-12-05 06:59:00",
+      "status": "WEEKLY_CLOSED"
+    },
+    "prior_report_comparison": {
+      "prior_snapshot_id": "fa3582d07648dc1651252148b57d83b836565298197530ce47bd446c621ffcc4",
+      "prior_source": "ARCHIVE",
+      "base_bar": "2026-12-05 06:59:00",
+      "end_bar": "2026-12-05 06:59:00",
+      "start_close": 160.71725,
+      "end_close": 160.71725,
+      "change_pips": 0,
+      "status": "NO_NEW_CONFIRMED_BARS"
+    },
+    "audit": {
+      "data_quality": {
+        "usable_for_current_trading": false,
+        "market_session_status": "WEEKLY_CLOSED",
+        "last_confirmed_1min_start_jst": "2026-12-05 06:59:00",
+        "last_close": 160.71725,
+        "price_type": "OHLC_UNSPECIFIED_BID_ASK_MID",
+        "age_minutes": 1751.72292,
+        "stale_threshold_minutes": 10,
+        "source_fetched_at_utc": "2026-12-06T03:10:42.943Z",
+        "quality_flags": [
+          "STALE_PRICE_NO_CURRENT_LEVELS"
+        ]
+      },
+      "required_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "15min",
+        "5min",
+        "1min"
+      ],
+      "observed_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "15min",
+        "5min",
+        "1min"
+      ],
+      "twelve_data_requests": 1,
+      "python_snapshot_lag_in_candles": 0,
+      "python_recomputed": true,
+      "python_computed_at_utc": "2026-12-06T03:10:43+00:00",
+      "verification_mode": "LIVE_WEEKEND_INTEGRATION_TEST_OUTSIDE_SCHEDULE"
+    }
+  },
+  "displayed_bands": []
+}

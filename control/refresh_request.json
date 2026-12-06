@@ -1,5 +1,1 @@
-{
-  "request_id": "bootstrap-native-intraday-v1",
-  "native_only": true,
-  "reason": "Populate verified provider-native 5min, 15min and 4h history"
-}
+{"request_id":"bootstrap-native-intraday-paged-v2","native_only":true,"reason":"Verify and publish paged native 4h history"}

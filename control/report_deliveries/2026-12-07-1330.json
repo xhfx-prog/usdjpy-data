@@ -1,0 +1,217 @@
+{
+  "delivery": {
+    "profile": "1330",
+    "snapshot_id": "d67fa9cce01e2b5b39bc78315a071c694927749b9bbc63b3c45a16015505dabc",
+    "adopted_bar": "2026-12-07 13:24:00",
+    "fetched_at": "2026-12-07T04:25:54.493Z",
+    "close": 160.86541,
+    "report_window": {
+      "start_jst": "2026-12-07 08:30:00",
+      "end_jst": "2026-12-07 13:30:00",
+      "baseline_slot": "0830",
+      "adopted_bar": "2026-12-07 13:24:00",
+      "status": "INCOMPLETE_WINDOW",
+      "expected_bars": 300,
+      "observed_bars": 295,
+      "missing_bars": 5,
+      "missing_bar_examples_jst": [
+        "2026-12-07 13:25:00",
+        "2026-12-07 13:26:00",
+        "2026-12-07 13:27:00",
+        "2026-12-07 13:28:00",
+        "2026-12-07 13:29:00"
+      ],
+      "missing_baseline_bar": false,
+      "observed_high": 160.98038,
+      "observed_low": 160.63876,
+      "observed_range_pips": 34.162,
+      "observed_first_bar": "2026-12-07 08:30:00",
+      "observed_last_bar": "2026-12-07 13:24:00"
+    },
+    "prior_report_comparison": {
+      "prior_snapshot_id": "f98acccdbc40aa20dd6bc185fd94f17afc3c1b654474cb24f11d71165e599d10",
+      "prior_source": "ARCHIVE",
+      "base_bar": "2026-12-07 08:29:00",
+      "end_bar": "2026-12-07 13:24:00",
+      "start_close": 160.70442,
+      "end_close": 160.86541,
+      "change_pips": 16.099,
+      "status": "COMPLETE",
+      "bars": 295,
+      "expected_open_bars": 295,
+      "observed_high": 160.98038,
+      "observed_low": 160.63876,
+      "observed_range_pips": 34.162,
+      "prior_band_observations": [
+        {
+          "side": "support",
+          "low": 160.66717,
+          "high": 160.67051,
+          "evidence_timeframe": "1min",
+          "first_touch": "2026-12-07 09:46:00",
+          "first_close_beyond": "2026-12-07 09:47:00",
+          "first_retest_close_beyond": "2026-12-07 09:48:00",
+          "favorable_excursion_pips": null
+        },
+        {
+          "side": "support",
+          "low": 160.567895115,
+          "high": 160.595794885,
+          "evidence_timeframe": "1min",
+          "first_touch": null,
+          "first_close_beyond": null,
+          "first_retest_close_beyond": null,
+          "favorable_excursion_pips": null
+        },
+        {
+          "side": "support",
+          "low": 160.52704400000002,
+          "high": 160.535156,
+          "evidence_timeframe": "1min",
+          "first_touch": null,
+          "first_close_beyond": null,
+          "first_retest_close_beyond": null,
+          "favorable_excursion_pips": null
+        },
+        {
+          "side": "support",
+          "low": 160.1612526825,
+          "high": 160.2365573175,
+          "evidence_timeframe": "1min",
+          "first_touch": null,
+          "first_close_beyond": null,
+          "first_retest_close_beyond": null,
+          "favorable_excursion_pips": null
+        },
+        {
+          "side": "resistance",
+          "low": 160.704574,
+          "high": 160.710546,
+          "evidence_timeframe": "1min",
+          "first_touch": "2026-12-07 08:30:00",
+          "first_close_beyond": "2026-12-07 08:30:00",
+          "first_retest_close_beyond": "2026-12-07 08:31:00",
+          "favorable_excursion_pips": null
+        },
+        {
+          "side": "resistance",
+          "low": 160.747884,
+          "high": 160.766516,
+          "evidence_timeframe": "1min",
+          "first_touch": "2026-12-07 08:54:00",
+          "first_close_beyond": "2026-12-07 09:01:00",
+          "first_retest_close_beyond": "2026-12-07 09:02:00",
+          "favorable_excursion_pips": 1.984
+        },
+        {
+          "side": "resistance",
+          "low": 160.813734,
+          "high": 160.83175599999998,
+          "evidence_timeframe": "1min",
+          "first_touch": "2026-12-07 10:32:00",
+          "first_close_beyond": "2026-12-07 10:32:00",
+          "first_retest_close_beyond": "2026-12-07 10:33:00",
+          "favorable_excursion_pips": null
+        }
+      ]
+    },
+    "audit": {
+      "data_quality": {
+        "usable_for_current_trading": true,
+        "market_session_status": "OPEN",
+        "last_confirmed_1min_start_jst": "2026-12-07 13:24:00",
+        "last_close": 160.86541,
+        "price_type": "OHLC_UNSPECIFIED_BID_ASK_MID",
+        "age_minutes": 1.93455,
+        "stale_threshold_minutes": 10,
+        "source_fetched_at_utc": "2026-12-07T04:25:54.493Z",
+        "quality_flags": []
+      },
+      "required_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "15min",
+        "5min",
+        "1min"
+      ],
+      "observed_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "15min",
+        "5min",
+        "1min"
+      ],
+      "twelve_data_requests": 4,
+      "python_snapshot_lag_in_candles": 0,
+      "python_recomputed": true,
+      "python_analysis_status": "COMPLETE",
+      "python_evaluations": 1,
+      "python_history_profile": "LIVE_BOUNDED",
+      "native_candle_sources": {
+        "5min": "TWELVE_DATA_NATIVE",
+        "15min": "TWELVE_DATA_NATIVE",
+        "4h": "TWELVE_DATA_NATIVE_WITH_HISTORICAL_1H_BACKFILL"
+      },
+      "python_native_frames_used": [
+        "15min",
+        "4h",
+        "5min"
+      ],
+      "python_computed_at_utc": "2026-12-07T04:25:56+00:00"
+    }
+  },
+  "displayed_bands": [
+    {
+      "side": "support",
+      "low": 160.798615,
+      "high": 160.811565
+    },
+    {
+      "side": "support",
+      "low": 160.748055,
+      "high": 160.766345
+    },
+    {
+      "side": "support",
+      "low": 160.527215,
+      "high": 160.534985
+    },
+    {
+      "side": "support",
+      "low": 160.65454499999998,
+      "high": 160.672585
+    },
+    {
+      "side": "support",
+      "low": 160.568488255,
+      "high": 160.595201745
+    },
+    {
+      "side": "resistance",
+      "low": 160.967468255,
+      "high": 160.990651745
+    },
+    {
+      "side": "resistance",
+      "low": 161.169455,
+      "high": 161.174925
+    },
+    {
+      "side": "resistance",
+      "low": 161.042435,
+      "high": 161.04790500000001
+    },
+    {
+      "side": "resistance",
+      "low": 160.91225,
+      "high": 160.91491
+    },
+    {
+      "side": "resistance",
+      "low": 161.07744430999998,
+      "high": 161.09743569
+    }
+  ]
+}

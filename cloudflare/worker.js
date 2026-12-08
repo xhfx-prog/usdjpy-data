@@ -44,24 +44,33 @@ function valid(b) {
 }
 
 const NY_SESSION_CLOCK = new Intl.DateTimeFormat("en-US", {timeZone:"America/New_York", weekday:"short", hour:"2-digit", hourCycle:"h23"});
+const nySessionHours = new Map();
 function fxSessionOpen(t) {
   if (!Number.isFinite(t)) return false;
-  const parts = Object.fromEntries(NY_SESSION_CLOCK.formatToParts(t).map(p => [p.type,p.value]));
+  // FX weekly boundaries and New York UTC offset changes fall on UTC hour boundaries.
+  const utcHour = Math.floor(t / 3600000);
+  const cached = nySessionHours.get(utcHour);
+  if (cached !== undefined) return cached;
+  const parts = Object.fromEntries(NY_SESSION_CLOCK.formatToParts(utcHour * 3600000)
+    .map(p => [p.type,p.value]));
   const hour = Number(parts.hour);
-  return ["Mon","Tue","Wed","Thu"].includes(parts.weekday) ||
+  const open = ["Mon","Tue","Wed","Thu"].includes(parts.weekday) ||
     (parts.weekday === "Fri" && hour < 17) ||
     (parts.weekday === "Sun" && hour >= 17);
+  if (nySessionHours.size >= 8192) nySessionHours.delete(nySessionHours.keys().next().value);
+  nySessionHours.set(utcHour, open);
+  return open;
 }
 function fxBarOpen(t, minutes) {
   return fxSessionOpen(t) && fxSessionOpen(t + minutes * 60000 - 1);
 }
 function completed(rows, minutes) {
-  return rows.filter(b =>
-    valid(b) &&
-    Number.isFinite(timestamp(b.datetime)) &&
-    timestamp(b.datetime) + minutes * 60000 <= Date.now() &&
-    fxBarOpen(timestamp(b.datetime), minutes)
-  );
+  const now = Date.now();
+  return rows.filter(b => {
+    if (!valid(b)) return false;
+    const at = timestamp(b.datetime);
+    return at + minutes * 60000 <= now && fxBarOpen(at, minutes);
+  });
 }
 
 function merge(preferred, old) {

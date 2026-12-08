@@ -43,7 +43,8 @@ def analyze_payload(payload, now=None):
     if profile is not None and profile not in {"06", "0830", "1330"}:
         raise ValueError("INVALID_REPORT_PROFILE")
     report = engine.evaluate(minute, hourly, daily, now,
-                             sources={"fetched_at":payload.get("fetched_at")}, native_frames=native, report_profile=profile)
+                             sources={"fetched_at":payload.get("fetched_at")}, native_frames=native, report_profile=profile,
+                             compact_chart_retry=bool(profile and payload.get("compact_chart_retry") is True))
     if report["data_quality"]["last_confirmed_1min_start_jst"] != latest:
         raise ValueError("PYTHON_RESULT_LAST_CANDLE_MISMATCH")
     return {

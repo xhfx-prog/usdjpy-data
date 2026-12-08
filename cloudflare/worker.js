@@ -666,6 +666,7 @@ async function analysisWithFreshPython(env, args = {}, readNative = nativeReport
       historyProfile = "LIVE_CPU_REDUCED";
       try {
         python = await evaluatePython({...input,
+          ...(args.profile ? {compact_chart_retry: true} : {}),
           "1min": input["1min"].slice(0, args.profile ? 1000 : 2000),
           "1h": args.profile === "06" ? input["1h"] : input["1h"].slice(0, 1000),
           "1day": input["1day"].slice(0, args.profile ? 250 : 1000)
@@ -1251,7 +1252,7 @@ function reconcileScheduleActuals(events, sources, cutoff) {
   });
 }
 
-function reportProjection(data) {
+function reportProjection(data, scheduled = false) {
   const a=data.analysis, m=a.market_structure;
   const rows=data.report_minutes;
   const latest=timestamp(data.latest_confirmed_1min_bar)+60000;
@@ -1290,11 +1291,13 @@ function reportProjection(data) {
     } : null,
     support_resistance: m.support_resistance, upper_stall: m.upper_stall,
     sharp_decline_recovery: m.sharp_decline_recovery, five_minute_rebound: m.five_minute_rebound,
-    overnight: latest >= six ? stats(six - 6 * 3600000, six) : {status: "NOT_YET_06_JST"},
-    six_am_reconstruction: m.six_am_reconstruction,
-    six_to_nine: latest >= nine ? stats(six, nine) : {
-      status: "NOT_YET_09_JST", ...(latest > six ? {partial: stats(six, latest)} : {})
-    },
+    ...(scheduled ? {} : {
+      overnight: latest >= six ? stats(six - 6 * 3600000, six) : {status: "NOT_YET_06_JST"},
+      six_am_reconstruction: m.six_am_reconstruction,
+      six_to_nine: latest >= nine ? stats(six, nine) : {
+        status: "NOT_YET_09_JST", ...(latest > six ? {partial: stats(six, latest)} : {})
+      }
+    }),
     fundamentals: a.fundamentals,
     macro_evidence: {
       status: macro.status, news: macro.news, news_sources: macro.news_sources,
@@ -1475,7 +1478,7 @@ async function priorReportComparison(data, profile, read = github) {
 }
 
 async function scheduledReport(data, profile, readPrior = github) {
-  const base = reportProjection(data);
+  const base = reportProjection(data, true);
   const frames = REPORT_FRAMES[profile];
   const select = object => Object.fromEntries(Object.entries(object ?? {})
     .filter(([key]) => frames.includes(key)));

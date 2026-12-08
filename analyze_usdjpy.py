@@ -817,7 +817,8 @@ def six_am_structure(minute, h1, daily, asof, h4, h5, h15):
                 for name in ("1day","4h","1h")},
             "support_resistance":levels(h5,h15,h1,h4,daily,before[-1]["c"])}
 
-def evaluate(minute, hourly, daily, asof, sources=None, extra=None, native_frames=None, report_profile=None):
+def evaluate(minute, hourly, daily, asof, sources=None, extra=None, native_frames=None, report_profile=None,
+             compact_chart_retry=False):
     asof=asof.astimezone(JST)
     if not minute:
         raise ValueError("no_confirmed_minute_candles")
@@ -840,7 +841,8 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None, native_frame
     ls=levels(h5,h15,h1,h4,daily,latest["c"])
     add_level_dwell(ls,h5)
     # Keep the legacy level inputs for the pre-existing outlook calculations.
-    chart = analyze_visible_chart(minute, h5, h15, h1, h4, daily, asof, latest["c"])
+    chart = analyze_visible_chart(minute, h5, h15, h1, h4, daily, asof, latest["c"],
+                                  compact_profile=report_profile if compact_chart_retry else None)
     timeframe_states, parent_direction = multi_timeframe_structure(daily,h4,h1,h15,h5,minute)
     hour6=h1[-6:]
     ups=sum(hour6[i]["h"]>hour6[i-1]["h"] and hour6[i]["l"]>hour6[i-1]["l"]
@@ -954,13 +956,17 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None, native_frame
     return report
 
 
-def analyze_visible_chart(minute, m5, m15, h1, h4, daily, asof, close):
-    return chart_structure.analyze({
-        "1month": chart_structure.calendar_bars(daily, asof, monthly=True),
-        "1week": chart_structure.calendar_bars(daily, asof),
+def analyze_visible_chart(minute, m5, m15, h1, h4, daily, asof, close, compact_profile=None):
+    frames = {
+        "1month": [] if compact_profile else chart_structure.calendar_bars(daily, asof, monthly=True),
+        "1week": [] if compact_profile else chart_structure.calendar_bars(daily, asof),
         "1day": daily, "4h": h4, "1h": h1, "15min": m15,
-        "5min": m5, "1min": minute,
-    }, close, stamp)
+        "5min": m5, "1min": [] if compact_profile else minute,
+    }
+    if compact_profile == "06":
+        # The overseas report projects only these chart windows, and never uses A/B.
+        frames["5min"] = frames["15min"] = []
+    return chart_structure.analyze(frames, close, stamp)
 
 
 def normalized_hourly_merge(provider, aggregate_hour):

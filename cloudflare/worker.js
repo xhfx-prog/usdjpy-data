@@ -651,17 +651,24 @@ async function analysisWithFreshPython(env, args = {}, readNative = nativeReport
   try {
     python = await evaluatePython(input);
   } catch (error) {
-    if (args.profile) {
-      // A scheduled call still serves confirmed prices and macro evidence.
-      analysisError = cpuLimit.test(String(error.message)) ? "PYTHON_CPU_LIMIT" : "PYTHON_UNAVAILABLE";
-    } else {
-      if (!cpuLimit.test(String(error.message))) throw error;
+    let failure = error;
+    if (cpuLimit.test(String(error.message))) {
       historyProfile = "LIVE_CPU_REDUCED";
-      python = await evaluatePython({...input,
-        "1min": input["1min"].slice(0, 2000),
-        "1h": input["1h"].slice(0, 1000),
-        "1day": input["1day"].slice(0, 1000)
-      });
+      try {
+        python = await evaluatePython({...input,
+          "1min": input["1min"].slice(0, 2000),
+          "1h": args.profile ? input["1h"] : input["1h"].slice(0, 1000),
+          "1day": input["1day"].slice(0, 1000)
+        });
+        failure = null;
+      } catch (retryError) {
+        failure = retryError;
+      }
+    }
+    if (failure) {
+      if (!args.profile) throw failure;
+      // Preserve the confirmed price and macro evidence when analysis is unavailable.
+      analysisError = cpuLimit.test(String(failure.message)) ? "PYTHON_CPU_LIMIT" : "PYTHON_UNAVAILABLE";
     }
   }
   if (!analysisError && (python?.execution !== "CLOUDFLARE_PYTHON_WORKER_INLINE" ||
@@ -1467,8 +1474,10 @@ async function scheduledReport(data, profile, readPrior = github) {
   const chart = market.visible_chart;
   const {conditional_outlook: outlook} = decision;
   const outlookSummary = Object.fromEntries(Object.entries(outlook ?? {}).map(([key, value]) => {
-    const {support, resistance, ...statistics} = value;
-    return [key, statistics];
+    const {status, method, samples, median_up_pips, median_down_pips,
+      median_realized_range_pips, source_first_hour_jst, source_last_hour_jst} = value;
+    return [key, {status, method, samples, median_up_pips, median_down_pips,
+      median_realized_range_pips, source_first_hour_jst, source_last_hour_jst}];
   }));
   const encoder = new TextEncoder();
   const snapshot = await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify([

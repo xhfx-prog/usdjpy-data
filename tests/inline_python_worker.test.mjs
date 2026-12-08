@@ -114,8 +114,9 @@ test("CPU retry keeps the current reference and labels the shorter history",asyn
  const instance=instantiate(calls=>calls.length===1
   ? new Response("Python Worker exceeded CPU time limit",{status:503})
   : Response.json(report));
- const result=await instance.call();
+ const result=await instance.call({profile:"06"});
  assert.equal(instance.calls.length,2);
+ assert.deepEqual(instance.calls[1]["1h"],instance.calls[0]["1h"]);
  assert.equal(instance.calls[1].latest_confirmed_1min_bar,candle.datetime);
  assert.equal(instance.calls[1]["1day"].length,1000);
  assert.equal(result.analysis_integration.python_history_profile,"LIVE_CPU_REDUCED");
@@ -124,7 +125,7 @@ test("CPU retry keeps the current reference and labels the shorter history",asyn
 test("scheduled Python CPU failure returns confirmed prices and discloses missing analysis", async () => {
  const instance=instantiate(()=>new Response("Python Worker exceeded CPU time limit",{status:503}));
  const result=await instance.call({profile:"1330"});
- assert.equal(instance.calls.length,1);
+ assert.equal(instance.calls.length,2);
  assert.equal(result.live_overlay.latest_close,158.25);
  assert.equal(result.analysis_integration.python_analysis_status,"PYTHON_CPU_LIMIT");
  assert.equal(result.analysis_integration.python_snapshot_lag_in_candles,null);

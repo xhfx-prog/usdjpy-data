@@ -624,6 +624,7 @@ async function analysisWithFreshPython(env, args = {}, readNative = nativeReport
     symbol: "USD/JPY",
     source: "USDJPY_MCP_FRESH_BUNDLE",
     native_frames: native.frames,
+    ...(args.profile ? {report_profile: args.profile} : {}),
     fetched_at: live.fetched_at,
     latest_confirmed_1min_bar: current.datetime,
     "1min": args.profile ? fullMinutes.slice(0, 3600) : fullMinutes,

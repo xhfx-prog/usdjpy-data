@@ -817,7 +817,7 @@ def six_am_structure(minute, h1, daily, asof, h4, h5, h15):
                 for name in ("1day","4h","1h")},
             "support_resistance":levels(h5,h15,h1,h4,daily,before[-1]["c"])}
 
-def evaluate(minute, hourly, daily, asof, sources=None, extra=None, native_frames=None):
+def evaluate(minute, hourly, daily, asof, sources=None, extra=None, native_frames=None, report_profile=None):
     asof=asof.astimezone(JST)
     if not minute:
         raise ValueError("no_confirmed_minute_candles")
@@ -919,7 +919,7 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None, native_frame
              "day_candles":len(daily),"hourly_atr14":atr(h1),
              "last_complete_5min":h5[-1]["t"],"last_complete_1h":h1[-1]["t"]},
         "market_structure":{"timeframe_assessments":timeframe_states,
-                            "six_am_reconstruction":six_am_structure(minute,h1,daily,asof,h4,h5,h15),
+                            "six_am_reconstruction":six_am_structure(minute,h1,daily,asof,h4,h5,h15) if not report_profile else None,
                             "parent_direction":parent_direction,
                             "higher_timeframe_chart_context":{
                                 "4h":shape4,"1h":shape1},
@@ -934,7 +934,7 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None, native_frame
                             "phase":phase,
                             "directional_bias":bias},
         "session_calendar":session,
-        "session_opening_reversals":session_opening_behavior(minute,asof),
+        "session_opening_reversals":session_opening_behavior(minute,asof) if not report_profile else None,
         "fundamentals":{"event_calendar":"UNAVAILABLE_UNLESS_VERIFIED_EVENT_FEED_CONNECTED",
                         "usd_rates":"NOT_CONNECTED",
                         "dxy":"NOT_CONNECTED",
@@ -945,8 +945,8 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None, native_frame
            "long":"NO_AUTOMATIC_ENTRY",
            "first_verified_resistance":first_res if price_usable else None,
            "first_verified_support":first_sup if price_usable else None,
-           "conditional_outlook":conditional_outlook(h1,ls,latest["c"],parent_direction,minute) if price_usable else {},
-           "long_candidates":long_candidates(ls,parent_direction,latest["c"]) if price_usable else {},
+           "conditional_outlook":conditional_outlook(h1,ls,latest["c"],parent_direction,minute) if price_usable and report_profile in {None, "06"} else {},
+           "long_candidates":long_candidates(ls,parent_direction,latest["c"]) if price_usable and not report_profile else {},
            "prediction_24h":"NOT_CALIBRATED",
            "prediction_72h":"NOT_CALIBRATED",
            "note":"Observed price structure only. No probabilities or catalyst claims without validated inputs."}

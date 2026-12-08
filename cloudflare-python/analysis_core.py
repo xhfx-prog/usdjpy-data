@@ -39,8 +39,11 @@ def analyze_payload(payload, now=None):
             confirmed = engine.normalized(rows, cutoff, interval)
             if len(confirmed) == size:
                 native[interval] = confirmed
+    profile = payload.get("report_profile")
+    if profile is not None and profile not in {"06", "0830", "1330"}:
+        raise ValueError("INVALID_REPORT_PROFILE")
     report = engine.evaluate(minute, hourly, daily, now,
-                             sources={"fetched_at":payload.get("fetched_at")}, native_frames=native)
+                             sources={"fetched_at":payload.get("fetched_at")}, native_frames=native, report_profile=profile)
     if report["data_quality"]["last_confirmed_1min_start_jst"] != latest:
         raise ValueError("PYTHON_RESULT_LAST_CANDLE_MISMATCH")
     return {

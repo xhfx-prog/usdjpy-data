@@ -118,7 +118,7 @@ test("CPU retry keeps the current reference and labels the shorter history",asyn
  assert.equal(instance.calls.length,2);
  assert.deepEqual(instance.calls[1]["1h"],instance.calls[0]["1h"]);
  assert.equal(instance.calls[1].latest_confirmed_1min_bar,candle.datetime);
- assert.equal(instance.calls[1]["1day"].length,1000);
+ assert.equal(instance.calls[1]["1day"].length,250);
  assert.equal(result.analysis_integration.python_history_profile,"LIVE_CPU_REDUCED");
 });
 

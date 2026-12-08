@@ -657,9 +657,9 @@ async function analysisWithFreshPython(env, args = {}, readNative = nativeReport
       historyProfile = "LIVE_CPU_REDUCED";
       try {
         python = await evaluatePython({...input,
-          "1min": input["1min"].slice(0, 2000),
-          "1h": args.profile ? input["1h"] : input["1h"].slice(0, 1000),
-          "1day": input["1day"].slice(0, 1000)
+          "1min": input["1min"].slice(0, args.profile ? 1000 : 2000),
+          "1h": args.profile === "06" ? input["1h"] : input["1h"].slice(0, 1000),
+          "1day": input["1day"].slice(0, args.profile ? 250 : 1000)
         });
         failure = null;
       } catch (retryError) {

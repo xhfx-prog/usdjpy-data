@@ -166,3 +166,19 @@ test("afternoon keeps archived direction separate from the confirmed live candle
  snapshot.data_quality.last_confirmed_1min_start_jst = "2026-11-05 23:50:00";
  assert.equal((await run({})).scheduled_reference.status,"UNAVAILABLE");
 });
+
+test("afternoon bands require a new cluster and report pre-window reaction evidence", () => {
+ const makeBands = new Function("timestamp", text.slice(text.indexOf("function afternoonNewBands("),
+   text.indexOf("// Real-time full canonical Python evaluation")) + "return afternoonNewBands;");
+ const classify = makeBands(Number);
+ const step = 300000;
+ const swings = [{side:"low",price:160,at_jst:"09:05"}, {side:"low",price:160.01,at_jst:"10:10"}];
+ const history = Array.from({length:43}, (_, i) => ({datetime:String(i * step),
+   low:[1,15,29].includes(i) ? 160 : 160.16, high:160.24, close:160.19}));
+ const result = classify(swings, history, 160.20, {prior_band_observations:[]});
+ assert.equal(result.A.length,1);
+ assert.equal(result.B[0].samples,3);
+ assert.equal(result.B[0].median_favorable_pips,22.5);
+ assert.equal(classify(swings, history, 160.20, {prior_band_observations:[{low:159.99,high:160.02}]}).A.length,0);
+ assert.equal(classify(swings, history, 160.20, {}).status,"PRIOR_BANDS_UNAVAILABLE");
+});

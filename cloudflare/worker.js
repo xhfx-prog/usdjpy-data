@@ -641,10 +641,7 @@ async function afternoonAnalysis(env) {
   };
 }
 
-function afternoonSwingObservations(rows, window) {
-  const start = timestamp(window.start_jst);
-  if (!Number.isFinite(start)) return [];
-  const five = aggregate(rows.filter(row => timestamp(row.datetime) >= start), 5).reverse();
+function afternoonSwingObservations(five) {
   const observations = [];
   for (let i = 2; i < five.length - 2; i++) {
     const local = five.slice(i - 2, i + 3);
@@ -657,7 +654,57 @@ function afternoonSwingObservations(rows, window) {
       observations.push({side: "low", price: Number(five[i].low), at_jst: five[i].datetime});
     }
   }
-  return observations.slice(-8);
+  return observations;
+}
+
+function afternoonNewBands(swings, history, close, prior) {
+  const baseline = Array.isArray(prior?.prior_band_observations);
+  const result = {status: baseline ? "EVALUATED" : "PRIOR_BANDS_UNAVAILABLE",
+    method: "CONFIRMED_5MIN_SWING_CLUSTERS", A: [], B: [],
+    B_coverage: {start_jst: history[0]?.datetime ?? null,
+      end_jst: history.at(-1)?.datetime ?? null, bars: history.length}};
+  if (!baseline) return result;
+  const median = values => {
+    values.sort((a, b) => a - b);
+    const middle = Math.floor(values.length / 2);
+    return (values[middle] + values[Math.floor((values.length - 1) / 2)]) / 2;
+  };
+  const historyTimes = history.map(bar => timestamp(bar.datetime));
+  for (const [kind, side] of [["low", "support"], ["high", "resistance"]]) {
+    const groups = [];
+    for (const swing of swings.filter(item => item.side === kind).sort((a, b) => a.price - b.price)) {
+      const group = groups.at(-1);
+      if (group && swing.price - group[0].price <= .03) group.push(swing);
+      else groups.push([swing]);
+    }
+    for (const group of groups) {
+      if (group.length < 2) continue;
+      const low = group[0].price - .005, high = group.at(-1).price + .005;
+      const support = side === "support";
+      if ((support ? high >= close : low <= close) ||
+          prior.prior_band_observations.some(band => band.low <= high && band.high >= low)) continue;
+      const band = {side, low, high, distance_pips: Number((Math.abs(close - (low + high) / 2) * 100).toFixed(2)),
+        swing_count: group.length, swing_times_jst: group.map(swing => swing.at_jst).sort()};
+      result.A.push(band);
+      const moves = [];
+      for (let i = 1; i + 12 < history.length; i++) {
+        const bar = history[i];
+        const priorClose = Number(history[i - 1].close);
+        if ((support ? priorClose <= high : priorClose >= low) ||
+            Number(bar.low) > high || Number(bar.high) < low) continue;
+        if (historyTimes[i + 12] - historyTimes[i - 1] !== 65 * 60000) continue;
+        const follow = history.slice(i + 1, i + 13);
+        moves.push(Math.max(0, ...follow.map(row => support ? Number(row.high) - high : low - Number(row.low))) * 100);
+        i += 12;
+      }
+      if (moves.length >= 3 && moves.some(move => move >= 10 - 1e-8)) {
+        result.B.push({...band, samples: moves.length, horizon_minutes: 60,
+          median_favorable_pips: Number(median(moves).toFixed(2))});
+      }
+    }
+  }
+  result.B_status = result.B.length ? "QUALIFIED" : "NO_BAND_MEETS_SAMPLE_AND_REACTION_THRESHOLDS";
+  return result;
 }
 
 // Real-time full canonical Python evaluation, synchronous inside ONE MCP call.
@@ -1568,6 +1615,16 @@ async function scheduledReport(data, profile, readPrior = github) {
   const report = {profile, snapshot_id: snapshotId,
     latest_confirmed_1min_bar: data.latest_confirmed_1min_bar,
     market_session_status: data.market_session_status, report_window: reportWindowStats};
+  const comparison = profile === "06" ? null : (data.prior_report_comparison ?? await priorReportComparison(data, profile, readPrior));
+  let afternoonBands = null;
+  let afternoonSwings = [];
+  if (profile === "1330" && data.scheduled_reference) {
+    const start = timestamp(reportWindowStats.start_jst);
+    const five = aggregate(data.report_minutes, 5).reverse();
+    afternoonSwings = afternoonSwingObservations(five.filter(row => timestamp(row.datetime) >= start));
+    afternoonBands = afternoonNewBands(afternoonSwings,
+      five.filter(row => timestamp(row.datetime) < start), price.live_overlay.latest_close, comparison);
+  }
   const technical = {
     fetched_at: price.fetched_at, freshness_ok: price.freshness_ok,
     live_overlay: price.live_overlay, phase: price.phase, parent_direction: price.parent_direction,
@@ -1576,7 +1633,7 @@ async function scheduledReport(data, profile, readPrior = github) {
     ...(profile === "06" ? {historical_range_statistics: outlookSummary} : {
       sharp_decline_recovery: price.sharp_decline_recovery,
       ...(profile === "1330" && data.scheduled_reference ? {scheduled_reference: data.scheduled_reference,
-        observed_5min_swings: afternoonSwingObservations(data.report_minutes, reportWindowStats)} : {})
+        observed_5min_swings: afternoonSwings.slice(-8)} : {})
     })
   };
   const macroSummary = {
@@ -1587,12 +1644,11 @@ async function scheduledReport(data, profile, readPrior = github) {
   };
   const sources = Object.entries(macro.saved_markets ?? {})
     .filter(([file]) => file !== "fx_flow_sources.json");
-  const comparison = profile === "06" ? null : (data.prior_report_comparison ?? await priorReportComparison(data, profile, readPrior));
   const audit = {analysis_integration: price.analysis_integration, twelve_data_requests: price.twelve_data_requests,
     data_quality: price.data_quality, required_frames: frames, series_audit: select(price.series_audit)};
   const sections = {
     technical,
-    ...(profile === "06" ? {} : {prior_report_comparison: comparison, limit_candidates: price.limit_candidates ?? null}),
+    ...(profile === "06" ? {} : {prior_report_comparison: comparison, limit_candidates: afternoonBands ?? price.limit_candidates ?? null}),
     macro: macroSummary, markets: {cross_market: macro.cross_market},
     ...Object.fromEntries(sources.map(([file, evidence]) => [file, evidence])),
     audit,

@@ -145,3 +145,24 @@ test("scheduled calls pass native candles through and track upstream request cou
  assert.equal(result.twelve_data_requests,3);
  assert.deepEqual(result.series["4h"].values,[candle]);
 });
+
+test("afternoon keeps archived direction separate from the confirmed live candle", async () => {
+ const captured = {...candle, datetime: "2026-11-05 23:49:00"};
+ const snapshot = {instrument:"USD/JPY",
+   data_quality:{last_confirmed_1min_start_jst:candle.datetime},
+   market_structure:{timeframe_assessments:{"1h":{state:"UP",last_complete_bar:"2026-11-05 22:00:00"}}}};
+ const makeAfternoon = new Function("minuteData","github","requireFreshMinuteData","fxSessionOpen","timestamp","pack",
+   text.slice(text.indexOf("async function afternoonAnalysis("), text.indexOf("function afternoonSwingObservations(")) +
+   "return afternoonAnalysis;");
+ const run = makeAfternoon(async () => ({rows:[captured],freshnessOK:true,calls:1}), async () => snapshot,
+   () => {}, () => true, value => Date.parse(value.replace(" ","T")+"+09:00"), () => ({}));
+ const result = await run({});
+ assert.equal(result.latest_confirmed_1min_bar,captured.datetime);
+ assert.equal(result.analysis_integration.python_evaluations,0);
+ assert.deepEqual(result.analysis.market_structure,{});
+ assert.equal(result.scheduled_reference.status,"HISTORICAL_CONTEXT_ONLY");
+ assert.equal(result.scheduled_reference.age_minutes,2);
+ assert.equal(result.scheduled_reference.frames["1h"].state,"UP");
+ snapshot.data_quality.last_confirmed_1min_start_jst = "2026-11-05 23:50:00";
+ assert.equal((await run({})).scheduled_reference.status,"UNAVAILABLE");
+});

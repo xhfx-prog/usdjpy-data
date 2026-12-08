@@ -594,6 +594,72 @@ async function nativeReportFrames(env, cutoff) {
     status: Object.fromEntries(results.map(r => [r.interval,r.status]))};
 }
 
+// The afternoon delivery only needs minute bars to verify the morning window
+// and the bands printed by 0830. Archived Python output is reference context.
+async function afternoonAnalysis(env) {
+  const [minute, snapshot] = await Promise.all([
+    minuteData(env, 850),
+    github("analysis_latest.json").catch(() => null)
+  ]);
+  requireFreshMinuteData(minute);
+  const current = minute.rows[0];
+  const reportMinutes = minute.rows.slice(0, 850);
+  const fetchedAt = new Date().toISOString();
+  const marketStatus = fxSessionOpen(Date.now()) ? "OPEN" : "WEEKLY_CLOSED";
+  const archivedBar = snapshot?.data_quality?.last_confirmed_1min_start_jst;
+  const archivedTime = typeof archivedBar === "string" ? timestamp(archivedBar) : NaN;
+  const validContext = snapshot?.instrument === "USD/JPY" &&
+    Number.isFinite(archivedTime) && archivedTime <= timestamp(current.datetime);
+  const overlay = {last_confirmed_1min_start_jst: current.datetime,
+    latest_open: Number(current.open), latest_high: Number(current.high),
+    latest_low: Number(current.low), latest_close: Number(current.close)};
+  const quality = {market_session_status: marketStatus,
+    usable_for_current_trading: minute.freshnessOK,
+    last_confirmed_1min_start_jst: current.datetime, last_close: overlay.latest_close};
+  return {symbol: "USD/JPY", fetched_at: fetchedAt, latest_confirmed_1min_bar: current.datetime,
+    freshness_ok: minute.freshnessOK, market_session_status: marketStatus,
+    twelve_data_requests: minute.calls, live_overlay: overlay, report_minutes: reportMinutes,
+    series: {"1min": pack("1min", reportMinutes, 1, "Twelve Data confirmed")},
+    scheduled_reference: validContext ? {status: "HISTORICAL_CONTEXT_ONLY",
+      input_bar_jst: archivedBar, computed_at_utc: snapshot.generated_at_utc ?? null,
+      age_minutes: (timestamp(current.datetime) - archivedTime) / 60000,
+      frames: Object.fromEntries(["1day", "1h"].flatMap(frame => {
+        const value = snapshot.market_structure?.timeframe_assessments?.[frame];
+        return value ? [[frame, {state: value.state, last_complete_bar: value.last_complete_bar}]] : [];
+      }))} : {status: "UNAVAILABLE"},
+    analysis: {market_structure: {}, decision: {}, data_quality: quality},
+    analysis_integration: {
+      python_snapshot_source: validContext ? "GITHUB_SCHEDULED_REFERENCE" : "UNAVAILABLE",
+      python_analysis_status: "NOT_RUN_BY_DESIGN",
+      full_python_engine_recomputed_for_current_1min: false,
+      python_engine_was_run_on_live_request: false, python_evaluations: 0,
+      python_snapshot_matches_current_1min: false, python_snapshot_lag_in_candles: null,
+      no_current_signal_from_stale_python_decision: true,
+      python_computed_at_utc: null, python_history_profile: null,
+      native_candle_sources: {}, python_native_frames_used: [], single_mcp_call_completed: true
+    }
+  };
+}
+
+function afternoonSwingObservations(rows, window) {
+  const start = timestamp(window.start_jst);
+  if (!Number.isFinite(start)) return [];
+  const five = aggregate(rows.filter(row => timestamp(row.datetime) >= start), 5).reverse();
+  const observations = [];
+  for (let i = 2; i < five.length - 2; i++) {
+    const local = five.slice(i - 2, i + 3);
+    if (timestamp(local[4].datetime) - timestamp(local[0].datetime) !== 20 * 60000) continue;
+    const neighbors = local.filter((_, index) => index !== 2);
+    if (neighbors.every(row => Number(row.high) < Number(five[i].high))) {
+      observations.push({side: "high", price: Number(five[i].high), at_jst: five[i].datetime});
+    }
+    if (neighbors.every(row => Number(row.low) > Number(five[i].low))) {
+      observations.push({side: "low", price: Number(five[i].low), at_jst: five[i].datetime});
+    }
+  }
+  return observations.slice(-8);
+}
+
 // Real-time full canonical Python evaluation, synchronous inside ONE MCP call.
 // The private Python Worker is only reachable over a Cloudflare Service Binding.
 // On any error, fail closed; never substitute a stale GitHub Python snapshot.
@@ -1508,7 +1574,9 @@ async function scheduledReport(data, profile, readPrior = github) {
     directional_bias: price.directional_bias, timeframe_assessments: select(price.timeframe_assessments),
     visible_chart: chart ? {version: chart.version, windows: select(price.visible_chart.windows)} : null,
     ...(profile === "06" ? {historical_range_statistics: outlookSummary} : {
-      sharp_decline_recovery: price.sharp_decline_recovery
+      sharp_decline_recovery: price.sharp_decline_recovery,
+      ...(profile === "1330" && data.scheduled_reference ? {scheduled_reference: data.scheduled_reference,
+        observed_5min_swings: afternoonSwingObservations(data.report_minutes, reportWindowStats)} : {})
     })
   };
   const macroSummary = {
@@ -1607,7 +1675,7 @@ async function handleMCP(request, env) {
         let data;
 
         if (name === "get_usdjpy_analysis") {
-          data = await analysisWithFreshPython(env,args);
+          data = args.profile === "1330" ? await afternoonAnalysis(env) : await analysisWithFreshPython(env,args);
           const releaseCutoff = timestamp(data.latest_confirmed_1min_bar) + 60000;
           if (args.profile && args.profile !== "06") {
             data.prior_report_comparison = await priorReportComparison(data, args.profile);

@@ -158,6 +158,8 @@ const scheduledStart = code.indexOf("function reportProjection");
 const scheduledEnd = code.indexOf("async function handleMCP", scheduledStart);
 const {reportBounds, reportWindow, scheduledReport, priorReportComparison} = new Function(
   slots + timeHelpers + code.slice(code.indexOf("const NY_SESSION_CLOCK"), code.indexOf("function completed")) +
+  code.slice(code.indexOf("function aggregate("), code.indexOf("async function minuteData(")) +
+  code.slice(code.indexOf("function afternoonSwingObservations("), code.indexOf("// Real-time full canonical Python evaluation")) +
   code.slice(scheduledStart, scheduledEnd) + "return {reportBounds, reportWindow, scheduledReport, priorReportComparison};"
 )();
 
@@ -203,13 +205,28 @@ test("scheduled blocks have one candle identity, and overseas outlook survives t
     latest_confirmed_1min_bar:"2026-12-05 06:59:00", report_minutes: [], series:{},
     live_overlay:{latest_close:160.7}, analysis_integration:{python_computed_at_utc:"2026-12-05T21:00:00Z"},
     analysis:{market_structure:{visible_chart:{version:"2.0", windows:{},limit_candidates:{A:{},B:{}}}},
-      decision:{conditional_outlook:{"24h":{samples:27}}}}, macro_evidence:{}};
+      decision:{conditional_outlook:{"24h":{samples:27}}}}, macro_evidence:{saved_markets:{
+        "tfx_usdjpy.json": {symbol:"USD/JPY", daily:{latest:"unscoped"}, report_windows:{
+          "06":{daily:{latest:"overseas"}}, "0830":{daily:{latest:"morning"}}
+        }},
+        "cftc_positions_latest.json": {source:"CFTC", current:{latest:"unscoped"}, report_windows:{
+          "06":{groups:{asset_mgr:{long:5}}}
+        }}
+      }}};
   for (const profile of ["06","0830","1330"]) {
     const result = await scheduledReport(data, profile, async () => { throw Error("not found"); });
     assert.equal(result.structuredContent, undefined);
     const blocks = result.content.map(item => JSON.parse(item.text));
     assert.deepEqual(blocks.map(item => item.section), ["technical",
-      ...(profile === "06" ? [] : ["prior_report_comparison","limit_candidates"]), "macro","markets","audit","delivery"]);
+      ...(profile === "06" ? [] : ["prior_report_comparison","limit_candidates"]), "macro","markets","audit","delivery",
+      "tfx_usdjpy.json","cftc_positions_latest.json"]);
+    for (const source of blocks.slice(-2)) {
+      assert.deepEqual(source.data.report_windows, {
+        [profile]: data.macro_evidence.saved_markets[source.section].report_windows[profile] ?? {status:"UNAVAILABLE"}
+      });
+      assert.equal(source.data.daily, undefined);
+      assert.equal(source.data.current, undefined);
+    }
     assert.equal(new Set(blocks.map(item => item.snapshot_id)).size,1);
     assert.ok(blocks.every(item => item.latest_confirmed_1min_bar === data.latest_confirmed_1min_bar));
     assert.equal(blocks[0].data.historical_range_statistics?.["24h"]?.samples, profile === "06" ? 27 : undefined);

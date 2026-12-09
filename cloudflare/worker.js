@@ -644,6 +644,7 @@ async function afternoonAnalysis(env) {
 function afternoonSwingObservations(five) {
   const observations = [];
   for (let i = 2; i < five.length - 2; i++) {
+    if (timestamp(five[i + 2].datetime) - timestamp(five[i - 2].datetime) !== 20 * 60000) continue;
     const local = five.slice(i - 2, i + 3);
     if (timestamp(local[4].datetime) - timestamp(local[0].datetime) !== 20 * 60000) continue;
     const neighbors = local.filter((_, index) => index !== 2);
@@ -657,35 +658,41 @@ function afternoonSwingObservations(five) {
   return observations;
 }
 
-function afternoonNewBands(swings, history, close, prior) {
+function observationBands(swings, history, close, prior) {
   const baseline = Array.isArray(prior?.prior_band_observations);
+  const previousBands = baseline ? prior.prior_band_observations : [];
+  const overlap = (first, second) => first.side === second.side &&
+    first.low <= second.high && second.low <= first.high;
   const result = {status: baseline ? "EVALUATED" : "PRIOR_BANDS_UNAVAILABLE",
-    method: "CONFIRMED_5MIN_SWING_CLUSTERS", A: [], B: [],
-    B_coverage: {start_jst: history[0]?.datetime ?? null,
+    method: "CONFIRMED_5MIN_SWING_CLUSTERS",
+    B_observation_method: "HISTORICAL_5MIN_SWING_CLUSTERS_WITH_60MIN_REACTIONS",
+    A: [], B: [], B_coverage: {start_jst: history[0]?.datetime ?? null,
       end_jst: history.at(-1)?.datetime ?? null, bars: history.length}};
-  if (!baseline) return result;
-  const median = values => {
-    values.sort((a, b) => a - b);
-    const middle = Math.floor(values.length / 2);
-    return (values[middle] + values[Math.floor((values.length - 1) / 2)]) / 2;
-  };
   const historyTimes = history.map(bar => timestamp(bar.datetime));
-  for (const [kind, side] of [["low", "support"], ["high", "resistance"]]) {
+
+  function clusters(points, kind, side) {
     const groups = [];
-    for (const swing of swings.filter(item => item.side === kind).sort((a, b) => a.price - b.price)) {
+    for (const swing of points.filter(item => item.side === kind).sort((a, b) => a.price - b.price)) {
       const group = groups.at(-1);
       if (group && swing.price - group[0].price <= .03) group.push(swing);
       else groups.push([swing]);
     }
-    for (const group of groups) {
-      if (group.length < 2) continue;
+    return groups.flatMap(group => {
       const low = group[0].price - .005, high = group.at(-1).price + .005;
-      const support = side === "support";
-      if ((support ? high >= close : low <= close) ||
-          prior.prior_band_observations.some(band => band.low <= high && band.high >= low)) continue;
-      const band = {side, low, high, distance_pips: Number((Math.abs(close - (low + high) / 2) * 100).toFixed(2)),
+      if (group.length < 2 || (side === "support" ? high >= close : low <= close)) return [];
+      const center = (low + high) / 2;
+      const band = {side, low, high, center, distance_pips: Number((Math.abs(close - center) * 100).toFixed(2)),
         swing_count: group.length, swing_times_jst: group.map(swing => swing.at_jst).sort()};
-      result.A.push(band);
+      return [{...band, overlaps_prior_band: baseline ? previousBands.some(previous => overlap(band, previous)) : null}];
+    });
+  }
+
+  const historicalSwings = afternoonSwingObservations(history);
+  for (const [kind, side] of [["low", "support"], ["high", "resistance"]]) {
+    result.A.push(...clusters(swings, kind, side));
+    const support = side === "support";
+    for (const band of clusters(historicalSwings, kind, side)) {
+      const {low, high} = band;
       const moves = [];
       for (let i = 1; i + 12 < history.length; i++) {
         const bar = history[i];
@@ -698,12 +705,15 @@ function afternoonNewBands(swings, history, close, prior) {
         i += 12;
       }
       if (moves.length >= 3 && moves.some(move => move >= 10 - 1e-8)) {
+        moves.sort((a, b) => a - b);
+        const median = (moves[Math.floor(moves.length / 2)] + moves[Math.floor((moves.length - 1) / 2)]) / 2;
         result.B.push({...band, samples: moves.length, horizon_minutes: 60,
-          median_favorable_pips: Number(median(moves).toFixed(2))});
+          median_favorable_pips: Number(median.toFixed(2))});
       }
     }
   }
-  result.B_status = result.B.length ? "QUALIFIED" : "NO_BAND_MEETS_SAMPLE_AND_REACTION_THRESHOLDS";
+  result.B_status = result.B.length ? "QUALIFIED" :
+    history.length < 14 ? "INSUFFICIENT_HISTORY" : "NO_BAND_MEETS_SAMPLE_AND_REACTION_THRESHOLDS";
   return result;
 }
 
@@ -868,7 +878,8 @@ async function analysisWithFreshPython(env, args = {}, readNative = nativeReport
     },
     series,
     analysis,
-    report_minutes: fullMinutes
+    report_minutes: fullMinutes,
+    report_native_five_minutes: native.frames["5min"]
   };
 }
 
@@ -1616,14 +1627,26 @@ async function scheduledReport(data, profile, readPrior = github) {
     latest_confirmed_1min_bar: data.latest_confirmed_1min_bar,
     market_session_status: data.market_session_status, report_window: reportWindowStats};
   const comparison = profile === "06" ? null : (data.prior_report_comparison ?? await priorReportComparison(data, profile, readPrior));
-  let afternoonBands = null;
+  let bands = null;
   let afternoonSwings = [];
-  if (profile === "1330" && data.scheduled_reference) {
+  if (profile !== "06") {
+    const five = (data.report_native_five_minutes ?? aggregate(data.report_minutes, 5)).slice(0, 720).reverse();
     const start = timestamp(reportWindowStats.start_jst);
-    const five = aggregate(data.report_minutes, 5).reverse();
-    afternoonSwings = afternoonSwingObservations(five.filter(row => timestamp(row.datetime) >= start));
-    afternoonBands = afternoonNewBands(afternoonSwings,
-      five.filter(row => timestamp(row.datetime) < start), price.live_overlay.latest_close, comparison);
+    const afternoon = profile === "1330";
+    const recent = afternoon ? five.filter(row => timestamp(row.datetime) >= start) : five.slice(-96);
+    const recentSwings = afternoonSwingObservations(recent);
+    if (afternoon) afternoonSwings = recentSwings;
+    bands = observationBands(recentSwings,
+      afternoon ? five.filter(row => timestamp(row.datetime) < start) : five,
+      price.live_overlay.latest_close, comparison);
+    if (!afternoon && price.limit_candidates?.A) {
+      bands.method = "VISIBLE_CHART";
+      bands.A = Object.entries(price.limit_candidates.A).flatMap(([side, levels]) =>
+        Array.isArray(levels) ? levels.map(level => ({...level, side})) : []);
+    }
+    const sameBand = (a, b) => a.side === b.side && a.low <= b.high && b.low <= a.high;
+    bands.overlap = bands.A.flatMap(a => bands.B.filter(b => sameBand(a, b))
+      .map(b => ({side: a.side, A: [a.low, a.high], B: [b.low, b.high]})));
   }
   const technical = {
     fetched_at: price.fetched_at, freshness_ok: price.freshness_ok,
@@ -1643,14 +1666,21 @@ async function scheduledReport(data, profile, readPrior = github) {
     economic_releases: macro.economic_releases
   };
   const sources = Object.entries(macro.saved_markets ?? {})
-    .filter(([file]) => file !== "fx_flow_sources.json");
+    .filter(([file]) => file !== "fx_flow_sources.json")
+    .map(([file, evidence]) => {
+      if (!evidence?.report_windows ||
+          !["tfx_usdjpy.json", "cftc_positions_latest.json"].includes(file)) return [file, evidence];
+      const {report_windows, daily, weekly, statistics, current, ...metadata} = evidence;
+      return [file, {...metadata, report_windows: {
+        [profile]: report_windows[profile] ?? {status: "UNAVAILABLE"}
+      }}];
+    });
   const audit = {analysis_integration: price.analysis_integration, twelve_data_requests: price.twelve_data_requests,
     data_quality: price.data_quality, required_frames: frames, series_audit: select(price.series_audit)};
   const sections = {
     technical,
-    ...(profile === "06" ? {} : {prior_report_comparison: comparison, limit_candidates: afternoonBands ?? price.limit_candidates ?? null}),
+    ...(profile === "06" ? {} : {prior_report_comparison: comparison, limit_candidates: bands}),
     macro: macroSummary, markets: {cross_market: macro.cross_market},
-    ...Object.fromEntries(sources.map(([file, evidence]) => [file, evidence])),
     audit,
     delivery: {
       profile, snapshot_id: snapshotId, adopted_bar: data.latest_confirmed_1min_bar,
@@ -1667,7 +1697,8 @@ async function scheduledReport(data, profile, readPrior = github) {
         native_candle_sources: audit.analysis_integration.native_candle_sources,
         python_native_frames_used: audit.analysis_integration.python_native_frames_used,
         python_computed_at_utc: audit.analysis_integration.python_computed_at_utc}
-    }
+    },
+    ...Object.fromEntries(sources)
   };
   // MCP text blocks carry only one copy of each section and share the immutable run identity.
   return {content: Object.entries(sections).map(([section, value]) => ({

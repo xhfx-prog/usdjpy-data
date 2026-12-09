@@ -158,6 +158,8 @@ const scheduledStart = code.indexOf("function reportProjection");
 const scheduledEnd = code.indexOf("async function handleMCP", scheduledStart);
 const {reportBounds, reportWindow, scheduledReport, priorReportComparison} = new Function(
   slots + timeHelpers + code.slice(code.indexOf("const NY_SESSION_CLOCK"), code.indexOf("function completed")) +
+  code.slice(code.indexOf("function aggregate("), code.indexOf("async function minuteData(")) +
+  code.slice(code.indexOf("function afternoonSwingObservations("), code.indexOf("// Real-time full canonical Python evaluation")) +
   code.slice(scheduledStart, scheduledEnd) + "return {reportBounds, reportWindow, scheduledReport, priorReportComparison};"
 )();
 

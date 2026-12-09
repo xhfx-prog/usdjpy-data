@@ -167,21 +167,28 @@ test("afternoon keeps archived direction separate from the confirmed live candle
  assert.equal((await run({})).scheduled_reference.status,"UNAVAILABLE");
 });
 
-test("afternoon bands require a new cluster and report pre-window reaction evidence", () => {
- const makeBands = new Function("timestamp", text.slice(text.indexOf("function afternoonNewBands("),
-   text.indexOf("// Real-time full canonical Python evaluation")) + "return afternoonNewBands;");
+test("A and B are detected independently and remain visible with or without a morning report", () => {
+ const makeBands = new Function("timestamp", text.slice(text.indexOf("function afternoonSwingObservations("),
+   text.indexOf("// Real-time full canonical Python evaluation")) + "return observationBands;");
  const classify = makeBands(Number);
  const step = 300000;
- const swings = [{side:"low",price:160,at_jst:"09:05"}, {side:"low",price:160.01,at_jst:"10:10"}];
- const history = Array.from({length:43}, (_, i) => ({datetime:String(i * step),
-   low:[1,15,29].includes(i) ? 160 : 160.16, high:160.24, close:160.19}));
+ const swings = [{side:"low",price:160.09,at_jst:"09:05"}, {side:"low",price:160.10,at_jst:"10:10"}];
+ const history = Array.from({length:46}, (_, i) => ({datetime:String(i * step),
+   low:[3,17,31].includes(i) ? 160 : 160.16, high:160.24, close:160.19}));
  const result = classify(swings, history, 160.20, {prior_band_observations:[]});
  assert.equal(result.A.length,1);
  assert.equal(result.B[0].samples,3);
- assert.equal(result.B[0].median_favorable_pips,22.5);
- assert.equal(classify(swings, history, 160.20, {prior_band_observations:[{low:159.99,high:160.02}]}).A.length,0);
+ assert.equal(result.B[0].median_favorable_pips,23.5);
+ assert.ok(result.B[0].high < result.A[0].low);
+ assert.deepEqual(classify([], history, 160.20, {}).B.map(b => b.samples), [3]);
+ assert.equal(classify(swings, [], 160.20, {}).A.length, 1);
+ const overlap = classify(swings, history, 160.20, {prior_band_observations:[
+   {side:"support",low:160.08,high:160.11}
+ ]});
+ assert.equal(overlap.A[0].overlaps_prior_band, true);
+ assert.equal(overlap.B[0].overlaps_prior_band, false);
  const unavailable = classify(swings, history, 160.20, {});
  assert.equal(unavailable.status,"PRIOR_BANDS_UNAVAILABLE");
- assert.deepEqual(unavailable.A, result.A);
- assert.deepEqual(unavailable.B, result.B);
+ assert.equal(unavailable.A[0].overlaps_prior_band, null);
+ assert.equal(unavailable.B[0].samples, 3);
 });

@@ -63,6 +63,15 @@ jobs:
             python analyze_usdjpy.py
           fi
 
+      - name: Update daily and four-hour context charts
+        if: steps.fetch.outcome == 'success'
+        run: |
+          changed="$(python scripts/build_context_charts.py --check)"
+          if [ -n "$changed" ]; then
+            python -m pip install 'matplotlib==3.10.8'
+            python scripts/build_context_charts.py
+          fi
+
       - name: Record run diagnostics
         if: always()
         env:

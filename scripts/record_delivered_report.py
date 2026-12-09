@@ -14,7 +14,7 @@ BLOCKS = {"technical", "macro", "markets", "audit"}
 
 
 def record(payload):
-    blocks = [json.loads(item["text"]) for item in payload["mcp_result"]["content"]]
+    blocks = [json.loads(item["text"]) for item in payload["mcp_result"]["content"] if item.get("type", "text") == "text"]
     if payload["mcp_result"].get("isError") or not blocks:
         raise ValueError("Invalid MCP result")
     identity = tuple(blocks[0][key] for key in ("profile", "snapshot_id", "latest_confirmed_1min_bar"))

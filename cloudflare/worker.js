@@ -85,7 +85,7 @@ function merge(preferred, old) {
 // Index paths already include "data/".
 async function github(path) {
   const normalized = path.replace(/^data\//, "");
-  const currentSnapshot = /^(report_snapshots\/|usdjpy_native_intraday[.]json$|macro_|fx_intraday[.]json$|fx_flow_sources[.]json$|tfx_usdjpy[.]json$|cftc_positions_latest[.]json$|mof_securities_weekly[.]json$)/.test(normalized);
+  const currentSnapshot = /^(report_snapshots\/|context_charts[.]json$|usdjpy_native_intraday[.]json$|macro_|fx_intraday[.]json$|fx_flow_sources[.]json$|tfx_usdjpy[.]json$|cftc_positions_latest[.]json$|mof_securities_weekly[.]json$)/.test(normalized);
   const inbox = /^control\/report_deliveries\/\d{4}-\d{2}-\d{2}-(06|0830|1330)\.json$/.test(normalized);
   const root = inbox ? ROOT.slice(0, -"data/".length) : ROOT;
   const url = root + normalized + (inbox || currentSnapshot ? "?minute=" + Math.floor(Date.now() / 60000) : "");
@@ -1635,13 +1635,38 @@ async function scheduledReport(data, profile, readPrior = github) {
     afternoonBands = afternoonNewBands(afternoonSwings,
       five.filter(row => timestamp(row.datetime) < start), price.live_overlay.latest_close, comparison);
   }
+  const chartImages = [];
+  const contextCharts = {};
+  if (morning) {
+    const expected = {"1day": 1440, "4h": 240, "1h_long": 60, "1h_short": 60};
+    const cutoff = timestamp(data.latest_confirmed_1min_bar) + 60000;
+    for (const [key, minutes] of Object.entries(expected)) {
+      const chart = data.context_charts?.charts?.[key];
+      if (!chart || typeof chart.png_base64 !== "string" ||
+          !/^iVBORw0KGgo/.test(chart.png_base64) || chart.png_base64.length > 300000) {
+        contextCharts[key] = {status: "UNAVAILABLE"};
+        continue;
+      }
+      const at = timestamp(chart.last_bar);
+      if (!Number.isFinite(at) || at + minutes * 60000 > cutoff) {
+        contextCharts[key] = {status: "OUTSIDE_ADOPTED_SNAPSHOT"};
+        continue;
+      }
+      const latest = price.timeframe_assessments[chart.timeframe]?.last_complete_bar;
+      const {png_base64, ...metadata} = chart;
+      contextCharts[key] = {...metadata,
+        status: latest === chart.last_bar ? "MATCHED_CONFIRMED_BAR" : "SAVED_CONTEXT_ONLY",
+        image_index: chartImages.length};
+      chartImages.push({type: "image", mimeType: "image/png", data: png_base64});
+    }
+  }
   const technical = {
     fetched_at: price.fetched_at, freshness_ok: price.freshness_ok,
     live_overlay: price.live_overlay, phase: price.phase, parent_direction: price.parent_direction,
     directional_bias: price.directional_bias, timeframe_assessments: select(price.timeframe_assessments),
     visible_chart: chart ? {version: chart.version, windows: select(price.visible_chart.windows)} : null,
     ...(morning ? {
-      background: market.morning_background ?? null,
+      background: market.morning_background ?? null, context_charts: contextCharts,
       five_minute_structure: market.five_minute_structure ?? {status: "UNAVAILABLE", reason: data.analysis_integration.python_analysis_status}
     } : profile === "06" ? {historical_range_statistics: outlookSummary} : {
       sharp_decline_recovery: price.sharp_decline_recovery,
@@ -1684,9 +1709,9 @@ async function scheduledReport(data, profile, readPrior = github) {
     }
   };
   // MCP text blocks carry only one copy of each section and share the immutable run identity.
-  return {content: Object.entries(sections).map(([section, value]) => ({
+  return {content: [...Object.entries(sections).map(([section, value]) => ({
     type: "text", text: JSON.stringify({...report, section, data: value})
-  })), isError: false};
+  })), ...chartImages], isError: false};
 }
 
 async function handleMCP(request, env) {
@@ -1750,6 +1775,9 @@ async function handleMCP(request, env) {
           const releaseCutoff = timestamp(data.latest_confirmed_1min_bar) + 60000;
           if (args.profile && args.profile !== "06") {
             data.prior_report_comparison = await priorReportComparison(data, args.profile);
+          }
+          if (args.profile === "0830") {
+            data.context_charts = await github("context_charts.json").catch(() => null);
           }
           const releaseLookup = liveEconomicReleases(releaseCutoff, args.profile);
           const marketLookup = savedMarketEvidence(releaseCutoff, args.profile);

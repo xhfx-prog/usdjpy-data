@@ -209,11 +209,11 @@ test("scheduled blocks have one candle identity, and overseas outlook survives t
     assert.equal(result.structuredContent, undefined);
     const blocks = result.content.map(item => JSON.parse(item.text));
     assert.deepEqual(blocks.map(item => item.section), ["technical",
-      ...(profile === "06" ? [] : ["prior_report_comparison","limit_candidates"]), "macro","markets","audit","delivery"]);
+      ...(profile === "06" ? [] : ["prior_report_comparison", ...(profile === "1330" ? ["limit_candidates"] : [])]), "macro","markets","audit","delivery"]);
     assert.equal(new Set(blocks.map(item => item.snapshot_id)).size,1);
     assert.ok(blocks.every(item => item.latest_confirmed_1min_bar === data.latest_confirmed_1min_bar));
     assert.equal(blocks[0].data.historical_range_statistics?.["24h"]?.samples, profile === "06" ? 27 : undefined);
-    assert.equal(blocks.some(item => item.section === "limit_candidates"),profile !== "06");
+    assert.equal(blocks.some(item => item.section === "limit_candidates"),profile === "1330");
   }
 });
 

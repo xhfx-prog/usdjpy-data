@@ -749,9 +749,9 @@ async function analysisWithFreshPython(env, args = {}, readNative = nativeReport
     ...(args.profile ? {report_profile: args.profile} : {}),
     fetched_at: live.fetched_at,
     latest_confirmed_1min_bar: current.datetime,
-    "1min": args.profile ? fullMinutes.slice(0, 3600) : fullMinutes,
+    "1min": args.profile === "0830" ? fullMinutes.slice(0, 1200) : args.profile ? fullMinutes.slice(0, 3600) : fullMinutes,
     "1h": args.profile ? hours.slice(0, 1800) : hours,
-    "1day": days
+    "1day": args.profile === "0830" ? days.slice(0, 260) : days
   };
   const cpuLimit = /cpuLimitExceeded|exceeded CPU time limit|exceeded (its )?resources/i;
   let pythonEvaluations = 0;
@@ -782,7 +782,7 @@ async function analysisWithFreshPython(env, args = {}, readNative = nativeReport
           ...(args.profile ? {compact_chart_retry: true} : {}),
           "1min": input["1min"].slice(0, args.profile ? 1000 : 2000),
           "1h": args.profile === "06" ? input["1h"] : input["1h"].slice(0, 1000),
-          "1day": input["1day"].slice(0, args.profile ? 250 : 1000)
+          "1day": input["1day"].slice(0, args.profile === "0830" ? 260 : args.profile ? 250 : 1000)
         });
         failure = null;
       } catch (retryError) {
@@ -950,7 +950,7 @@ async function history(args, internalLimit) {
 const REPORT_SLOTS = { "06": "06:00", "0830": "08:30", "1330": "13:30" };
 const REPORT_FRAMES = {
   "06": ["1day", "4h", "1h"],
-  "0830": ["1day", "4h", "1h", "15min", "5min", "1min"],
+  "0830": ["1day", "4h", "1h", "5min", "1min"],
   "1330": ["1day", "4h", "1h", "15min", "5min", "1min"]
 };
 
@@ -1246,7 +1246,8 @@ function tfxEvidence(data, asOf) {
 }
 
 async function savedMarketEvidence(cutoff, profile) {
-  const files = ["fx_intraday.json", "mof_securities_weekly.json", "tfx_usdjpy.json", "cftc_positions_latest.json"];
+  const files = profile === "0830" ? ["fx_intraday.json"] :
+    ["fx_intraday.json", "mof_securities_weekly.json", "tfx_usdjpy.json", "cftc_positions_latest.json"];
   if (!profile) files.push("fx_flow_sources.json");
   const entries = await Promise.all(files.map(async file => {
     try {
@@ -1267,7 +1268,10 @@ async function savedMarketEvidence(cutoff, profile) {
       const ageMinutes = Math.round((Date.now() - Date.parse(retrieved)) / 60000);
       if (file === "fx_intraday.json") {
         if (!data.series || !Array.isArray(data.events)) throw Error("INVALID_INTRADAY_SCHEMA");
-        const series = Object.fromEntries(Object.entries(data.series).map(([key, item]) => {
+        const series = Object.fromEntries(Object.entries(data.series)
+          .filter(([key]) => profile !== "0830" ||
+            ["wti_futures", "sp500_futures", "nasdaq100_futures", "nikkei225_usd_futures", "us10y"].includes(key))
+          .map(([key, item]) => {
           const start = Math.floor(cutoff / 300000) * 300;
           const epoch = item.latest_epoch < start ? item.latest_epoch :
             Object.keys(item.bars || {}).map(Number).filter(key => key < start).reduce(
@@ -1284,7 +1288,7 @@ async function savedMarketEvidence(cutoff, profile) {
             change_30m: contiguous ? latest.close - prior.close : null}];
         }));
         return [file, {retrieved_at_utc: retrieved, age_minutes: ageMinutes, provider: data.provider,
-          series, errors: data.errors, events: data.events.filter(event => {
+          series, errors: profile === "0830" ? undefined : data.errors, events: profile === "0830" ? undefined : data.events.filter(event => {
             const end = Date.parse(event.end_bar_start_utc) + 300000;
             return end <= cutoff && end > cutoff - 24 * 3600000;
           }).slice(-5)}];
@@ -1599,6 +1603,12 @@ async function scheduledReport(data, profile, readPrior = github) {
   const market = data.analysis.market_structure;
   const chart = market.visible_chart;
   const {conditional_outlook: outlook} = decision;
+  const morning = profile === "0830";
+  const crossMarket = morning ? {
+    status: macro.cross_market?.status ?? "UNAVAILABLE",
+    series: Object.fromEntries(["wti_spot", "sp500_cash", "us_2y_yield", "us_10y_yield", "jp_2y_yield", "jp_10y_yield"]
+      .map(key => [key, macro.cross_market?.series?.[key] ?? {status: "UNAVAILABLE"}]))
+  } : macro.cross_market;
   const outlookSummary = Object.fromEntries(Object.entries(outlook ?? {}).map(([key, value]) => {
     const {status, method, samples, median_up_pips, median_down_pips,
       median_realized_range_pips, source_first_hour_jst, source_last_hour_jst} = value;
@@ -1630,7 +1640,10 @@ async function scheduledReport(data, profile, readPrior = github) {
     live_overlay: price.live_overlay, phase: price.phase, parent_direction: price.parent_direction,
     directional_bias: price.directional_bias, timeframe_assessments: select(price.timeframe_assessments),
     visible_chart: chart ? {version: chart.version, windows: select(price.visible_chart.windows)} : null,
-    ...(profile === "06" ? {historical_range_statistics: outlookSummary} : {
+    ...(morning ? {
+      background: market.morning_background ?? null,
+      five_minute_structure: market.five_minute_structure ?? {status: "UNAVAILABLE", reason: data.analysis_integration.python_analysis_status}
+    } : profile === "06" ? {historical_range_statistics: outlookSummary} : {
       sharp_decline_recovery: price.sharp_decline_recovery,
       ...(profile === "1330" && data.scheduled_reference ? {scheduled_reference: data.scheduled_reference,
         observed_5min_swings: afternoonSwings.slice(-8)} : {})
@@ -1648,8 +1661,9 @@ async function scheduledReport(data, profile, readPrior = github) {
     data_quality: price.data_quality, required_frames: frames, series_audit: select(price.series_audit)};
   const sections = {
     technical,
-    ...(profile === "06" ? {} : {prior_report_comparison: comparison, limit_candidates: afternoonBands ?? price.limit_candidates ?? null}),
-    macro: macroSummary, markets: {cross_market: macro.cross_market},
+    ...(profile === "06" ? {} : {prior_report_comparison: comparison}),
+    ...(profile === "1330" ? {limit_candidates: afternoonBands ?? price.limit_candidates ?? null} : {}),
+    macro: macroSummary, markets: {cross_market: crossMarket},
     ...Object.fromEntries(sources.map(([file, evidence]) => [file, evidence])),
     audit,
     delivery: {

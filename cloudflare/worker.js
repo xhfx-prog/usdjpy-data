@@ -1647,7 +1647,9 @@ async function scheduledReport(data, profile, readPrior = github) {
         contextCharts[key] = {status: "UNAVAILABLE"};
         continue;
       }
-      const at = timestamp(chart.last_bar);
+      const lastBar = key === "1day" && typeof chart.last_bar === "string"
+        ? chart.last_bar + " 00:00:00" : chart.last_bar;
+      const at = typeof lastBar === "string" ? timestamp(lastBar) : NaN;
       if (!Number.isFinite(at) || at + minutes * 60000 > cutoff) {
         contextCharts[key] = {status: "OUTSIDE_ADOPTED_SNAPSHOT"};
         continue;

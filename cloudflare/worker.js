@@ -1728,6 +1728,7 @@ async function handleMCP(request, env) {
       case "tools/call": {
         const name = rpc.params?.name;
         const args = validateToolArgs(name, rpc.params?.arguments);
+        if (name === "get_usdjpy_analysis") applyScheduledCompatibility(args);
         let data;
 
         if (name === "get_usdjpy_analysis") {
@@ -1883,6 +1884,19 @@ async function handleMCP(request, env) {
 
 
 // Security regression tests run before every production deployment.
+// A frozen connector schema can only forward bar counts. Reserve exact
+// six-field signatures for scheduled calls and keep other requests unchanged.
+function applyScheduledCompatibility(args) {
+  if (Object.keys(args).length !== 6 || args.minute_bars !== 1 ||
+      args.fifteen_minute_bars !== 1 || args.hourly_bars !== 1 ||
+      args.four_hour_bars !== 1 || args.daily_bars !== 1) return;
+  const profile = {6: "06", 83: "0830", 133: "1330"}[args.five_minute_bars];
+  if (profile) {
+    delete args.five_minute_bars;
+    args.profile = profile;
+  }
+}
+
 const MAX_RPC_BYTES = 16384;
 function validateMCPEnvelope(request, url) {
   if (url.pathname !== "/mcp") return null;

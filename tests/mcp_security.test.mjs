@@ -47,3 +47,21 @@ test("initialize negotiates a supported MCP protocol revision",async()=>{
     assert.equal((await response.json()).result.protocolVersion, expected);
   }
 });
+
+test("scheduled compatibility requires an exact six-field signature", () => {
+  const start = source.indexOf("function applyScheduledCompatibility");
+  const end = source.indexOf("const MAX_RPC_BYTES", start);
+  const route = new Function(source.slice(start, end) + "return applyScheduledCompatibility;")();
+  const base = {minute_bars:1, fifteen_minute_bars:1, hourly_bars:1, four_hour_bars:1, daily_bars:1};
+  for (const [count, profile] of [[6,"06"],[83,"0830"],[133,"1330"]]) {
+    const args = {...base, five_minute_bars:count};
+    route(args);
+    assert.deepEqual(args,{...base,profile});
+  }
+  for (const original of [{five_minute_bars:133}, {...base, five_minute_bars:132},
+    {...base, five_minute_bars:133, profile:"0830"}, {...base, five_minute_bars:133, hourly_bars:2}]) {
+    const args = {...original};
+    route(args);
+    assert.deepEqual(args,original);
+  }
+});

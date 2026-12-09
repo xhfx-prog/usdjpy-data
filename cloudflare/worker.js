@@ -868,7 +868,8 @@ async function analysisWithFreshPython(env, args = {}, readNative = nativeReport
     },
     series,
     analysis,
-    report_minutes: fullMinutes
+    report_minutes: fullMinutes,
+    ...(args.profile === "0830" ? {context_hourly_rows: hours} : {})
   };
 }
 
@@ -1662,13 +1663,26 @@ async function scheduledReport(data, profile, readPrior = github) {
       chartImages.push({type: "image", mimeType: "image/png", data: png_base64});
     }
   }
+  const hourlyContext = morning ? Object.fromEntries([["6_weeks", 42], ["48_hours", 2]].map(([period, days]) => {
+    const anchor = timestamp(data.latest_confirmed_1min_bar) + 60000;
+    const rows = (data.context_hourly_rows ?? []).filter(row => {
+      const start = timestamp(row.datetime);
+      return start + 3600000 <= anchor && start > anchor - days * 86400000;
+    });
+    if (!rows.length) return [period, {status:"UNAVAILABLE"}];
+    const high = rows.reduce((a,b) => Number(a.high) >= Number(b.high) ? a : b);
+    const low = rows.reduce((a,b) => Number(a.low) <= Number(b.low) ? a : b);
+    return [period, {bars:rows.length, high:Number(high.high), high_at:high.datetime,
+      low:Number(low.low), low_at:low.datetime, first_close:Number(rows.at(-1).close),
+      last_close:Number(rows[0].close), last_bar:rows[0].datetime}];
+  })) : null;
   const technical = {
     fetched_at: price.fetched_at, freshness_ok: price.freshness_ok,
     live_overlay: price.live_overlay, phase: price.phase, parent_direction: price.parent_direction,
     directional_bias: price.directional_bias, timeframe_assessments: select(price.timeframe_assessments),
     visible_chart: chart ? {version: chart.version, windows: select(price.visible_chart.windows)} : null,
     ...(morning ? {
-      background: market.morning_background ?? null, context_charts: contextCharts,
+      background: market.morning_background ?? null, context_charts: contextCharts, hourly_context: hourlyContext,
       five_minute_structure: market.five_minute_structure ?? {status: "UNAVAILABLE", reason: data.analysis_integration.python_analysis_status}
     } : profile === "06" ? {historical_range_statistics: outlookSummary} : {
       sharp_decline_recovery: price.sharp_decline_recovery,
@@ -1698,7 +1712,9 @@ async function scheduledReport(data, profile, readPrior = github) {
       fetched_at: data.fetched_at, close: price.live_overlay.latest_close,
       report_window: reportWindowStats, prior_report_comparison: comparison,
       audit: {data_quality: audit.data_quality, required_frames: frames,
-        observed_frames: Object.keys(technical.timeframe_assessments),
+        observed_frames: [...new Set([...Object.keys(technical.timeframe_assessments),
+          ...(morning && price.live_overlay?.last_confirmed_1min_start_jst ? ["1min"] : []),
+          ...(morning && market.five_minute_structure?.evaluated_windows?.length ? ["5min"] : [])])],
         twelve_data_requests: audit.twelve_data_requests,
         python_snapshot_lag_in_candles: audit.analysis_integration.python_snapshot_lag_in_candles,
         python_recomputed: audit.analysis_integration.full_python_engine_recomputed_for_current_1min,

@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "report_date_jst": "2026-12-09",
+  "profile": "1330",
+  "snapshot_id": "b09f5f80ade6f543bd5d8dc0648ca9f1d11b6c5db6a14a34d336cb515f0cd631",
+  "adopted_bar": "2026-12-09 13:28:00",
+  "close": 160.97499,
+  "displayed_bands": [],
+  "report_window": {
+    "start_jst": "2026-12-09 08:30:00",
+    "end_jst": "2026-12-09 13:30:00",
+    "baseline_slot": "0830",
+    "adopted_bar": "2026-12-09 13:28:00",
+    "status": "INCOMPLETE_WINDOW",
+    "expected_bars": 300,
+    "observed_bars": 299,
+    "missing_bars": 1,
+    "missing_bar_examples_jst": [
+      "2026-12-09 13:29:00"
+    ],
+    "missing_baseline_bar": false,
+    "observed_high": 160.97789,
+    "observed_low": 160.7208,
+    "observed_range_pips": 25.709,
+    "observed_first_bar": "2026-12-09 08:30:00",
+    "observed_last_bar": "2026-12-09 13:28:00"
+  },
+  "audit": {
+    "data_quality": {
+      "market_session_status": "OPEN",
+      "usable_for_current_trading": true,
+      "last_confirmed_1min_start_jst": "2026-12-09 13:28:00",
+      "last_close": 160.97499
+    },
+    "required_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "15min",
+      "5min",
+      "1min"
+    ],
+    "observed_frames": [],
+    "twelve_data_requests": 1,
+    "python_snapshot_lag_in_candles": null,
+    "python_recomputed": false,
+    "python_analysis_status": "NOT_RUN_BY_DESIGN",
+    "python_evaluations": 0,
+    "python_history_profile": null,
+    "native_candle_sources": {},
+    "python_native_frames_used": [],
+    "python_computed_at_utc": null
+  },
+  "prior_report_comparison": {
+    "status": "PRIOR_REPORT_UNAVAILABLE",
+    "path": "report_snapshots/2026-12-09/delivered-0830.json",
+    "error": "GitHub HTTP 404: control/report_deliveries/2026-12-09-0830.json",
+    "archive_error": "GitHub HTTP 404: report_snapshots/2026-12-09/delivered-0830.json"
+  }
+}

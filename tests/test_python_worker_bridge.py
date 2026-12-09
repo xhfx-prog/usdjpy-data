@@ -2,6 +2,7 @@
 import json
 import sys
 import unittest
+from unittest import mock
 from datetime import timedelta
 from pathlib import Path
 
@@ -35,6 +36,23 @@ class PythonWorkerBridgeTest(unittest.TestCase):
                          result["analysis"]["data_quality"]["last_confirmed_1min_start_jst"])
         self.assertIn("timeframe_assessments",result["analysis"]["market_structure"])
         self.assertEqual(result["execution"],"CLOUDFLARE_PYTHON_WORKER_INLINE")
+
+    def test_morning_uses_focused_structure_and_keeps_the_same_candle(self):
+        payload, now = self.prepare()
+        payload["report_profile"] = "0830"
+        with mock.patch.object(engine, "analyze_visible_chart", side_effect=AssertionError("full chart called")):
+            result = analyze_payload(payload, now=now)["analysis"]
+        structure = result["market_structure"]
+        self.assertEqual(result["data_quality"]["last_confirmed_1min_start_jst"],
+                         payload["latest_confirmed_1min_bar"])
+        self.assertEqual(structure["morning_background"]["1day"]["bars"], min(260, result["timeframes"]["day_candles"]))
+        self.assertEqual(set(structure["timeframe_assessments"]), {"1day", "4h", "1h"})
+        chart = structure["five_minute_structure"]
+        self.assertEqual(chart["ema20"]["input_bars"], 100)
+        if "structure" in chart:
+            self.assertGreaterEqual(chart["structure"]["width_pips"], 10)
+            self.assertEqual("center" in chart["structure"],
+                             chart["structure"]["kind"] == "horizontal_range")
 
     def test_reject_wrong_source(self):
         p,now=self.prepare()

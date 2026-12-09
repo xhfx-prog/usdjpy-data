@@ -209,12 +209,31 @@ test("scheduled blocks have one candle identity, and overseas outlook survives t
     assert.equal(result.structuredContent, undefined);
     const blocks = result.content.map(item => JSON.parse(item.text));
     assert.deepEqual(blocks.map(item => item.section), ["technical",
-      ...(profile === "06" ? [] : ["prior_report_comparison","limit_candidates"]), "macro","markets","audit","delivery"]);
+      ...(profile === "06" ? [] : ["prior_report_comparison", ...(profile === "1330" ? ["limit_candidates"] : [])]), "macro","markets","audit","delivery"]);
     assert.equal(new Set(blocks.map(item => item.snapshot_id)).size,1);
     assert.ok(blocks.every(item => item.latest_confirmed_1min_bar === data.latest_confirmed_1min_bar));
     assert.equal(blocks[0].data.historical_range_statistics?.["24h"]?.samples, profile === "06" ? 27 : undefined);
-    assert.equal(blocks.some(item => item.section === "limit_candidates"),profile !== "06");
+    assert.equal(blocks.some(item => item.section === "limit_candidates"),profile === "1330");
   }
+});
+
+test("morning attaches both hourly chart windows and rejects an image newer than the adopted candle", async () => {
+  const adopted = "2026-12-09 08:29:00";
+  const image = {timeframe: "1h", last_bar: "2026-12-09 07:00:00", png_base64: "iVBORw0KGgo="};
+  const data = {fetched_at:"2026-12-09T08:30:00+09:00", market_session_status:"OPEN",
+    latest_confirmed_1min_bar:adopted, report_minutes:[], series:{}, live_overlay:{latest_close:160.75},
+    analysis_integration:{}, analysis:{market_structure:{timeframe_assessments:{
+      "1h":{last_complete_bar:"2026-12-09 07:00:00"}}},decision:{}}, macro_evidence:{},
+    context_charts:{charts:{"1h_long":{...image,period:"6 weeks"},
+      "1h_short":{...image,period:"48 hours"},
+      "4h":{...image,timeframe:"4h",last_bar:"2026-12-09 09:00:00"}}}};
+  const {content} = await scheduledReport(data,"0830",async () => { throw Error("not found"); });
+  const technical = JSON.parse(content[0].text).data;
+  assert.equal(technical.context_charts["1h_long"].image_index, 0);
+  assert.equal(technical.context_charts["1h_short"].image_index, 1);
+  assert.equal(technical.context_charts["1h_short"].status, "MATCHED_CONFIRMED_BAR");
+  assert.equal(technical.context_charts["4h"].status, "OUTSIDE_ADOPTED_SNAPSHOT");
+  assert.equal(content.filter(item => item.type === "image").length, 2);
 });
 
 test("afternoon compares the adopted morning candle and records minute evidence", async () => {

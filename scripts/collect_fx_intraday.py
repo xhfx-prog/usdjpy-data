@@ -8,7 +8,9 @@ import statistics
 from concurrent.futures import ThreadPoolExecutor
 
 OUT=pathlib.Path("data/fx_intraday.json")
-SYMBOLS={"usd_jpy":"USDJPY=X","eur_jpy":"EURJPY=X","gbp_jpy":"GBPJPY=X","eur_usd":"EURUSD=X","gbp_usd":"GBPUSD=X","yen_future":"6J=F","dxy":"DX-Y.NYB","us10y":"^TNX"}
+SYMBOLS={"usd_jpy":"USDJPY=X","eur_jpy":"EURJPY=X","gbp_jpy":"GBPJPY=X","eur_usd":"EURUSD=X","gbp_usd":"GBPUSD=X","yen_future":"6J=F","dxy":"DX-Y.NYB","us10y":"^TNX",
+         "wti_futures":"CL=F","sp500_futures":"ES=F","nasdaq100_futures":"NQ=F",
+         "nikkei225_usd_futures":"NKD=F"}
 def fetch(symbol,now):
     url="https://query1.finance.yahoo.com/v8/finance/chart/"+urllib.parse.quote(symbol,safe="")+"?interval=5m&range=5d"
     req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0"})

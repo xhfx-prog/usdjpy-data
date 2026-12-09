@@ -817,6 +817,79 @@ def six_am_structure(minute, h1, daily, asof, h4, h5, h15):
                 for name in ("1day","4h","1h")},
             "support_resistance":levels(h5,h15,h1,h4,daily,before[-1]["c"])}
 
+def morning_chart(minute, h5, h1, h4, daily, asof, sources):
+    latest = minute[-1]
+    frames = {}
+    background = {}
+    for name, rows, size in (("1day", daily, 260), ("4h", h4, 450), ("1h", h1, 360)):
+        window = rows[-size:]
+        frame = describe_timeframe(window, name)
+        shape = chart_geometry(window, name)
+        frame["chart_geometry"] = shape
+        state = {"CONSOLIDATION": "RANGE", "RANGE_WITH_LOWER_REJECTION": "RANGE",
+                 "BREAKDOWN_CONFIRMED": "DOWN", "BREAKOUT_CONFIRMED": "UP"}
+        frame["state"] = state.get(shape["structure"], frame["state"])
+        frames[name] = frame
+        low = min(window, key=lambda bar: bar["l"])
+        high = max(window, key=lambda bar: bar["h"])
+        background[name] = dict(bars=len(window), start=window[0]["t"], end=window[-1]["t"],
+                                high=high["h"], high_at=high["t"], low=low["l"], low_at=low["t"],
+                                structure_window=shape.get("analysis_window"),
+                                recent_swings=shape.get("chart_observations"))
+
+    asof_bar = stamp(latest["t"]) + timedelta(minutes=1)
+    chart = dict(status="NO_CONFIRMED_WIDE_STRUCTURE", minimum_width_pips=10,
+                 evaluated_windows=[])
+    # Fit the same boundary model on a short and a broader window. A narrow
+    # pause or an extrapolated crossed pair cannot become a trading range.
+    contiguous = h5[-96:]
+    gap = timedelta(minutes=5)
+    timestamps = [stamp(bar["t"]) for bar in contiguous]
+    for i in range(len(timestamps)-1, 0, -1):
+        if timestamps[i]-timestamps[i-1] != gap:
+            contiguous = contiguous[i:]
+            break
+    for size in sorted({min(36, len(contiguous)), len(contiguous)}):
+        recent = contiguous[-size:]
+        view, _ = chart_structure.scan(recent, "5min", "morning", stamp)
+        pair = view.get("structure")
+        chart["evaluated_windows"].append(dict(bars=len(recent), start=recent[0]["t"], end=recent[-1]["t"]))
+        if not pair or pair["kind"] not in ("horizontal_range", "ascending_channel", "descending_channel"):
+            continue
+        upper, lower = view["boundaries"]
+        def price(line):
+            steps = (asof_bar-stamp(line["end"])).total_seconds()/300
+            return line["end_price"] + steps*line["slope_per_bar"]
+        top, bottom = price(upper), price(lower)
+        width = round((top-bottom)*100, 3)
+        if width < 10:
+            continue
+        candidate = dict(kind=pair["kind"], start=pair["start"], end=pair["end"],
+                         asof_jst=iso(asof_bar), upper=top, lower=bottom, width_pips=width,
+                         upper_evidence=upper, lower_evidence=lower, breakout=pair["observed_breakout"])
+        if pair["kind"] == "horizontal_range":
+            candidate["center"] = (top+bottom)/2
+        if "structure" not in chart or (chart["structure"]["breakout"] and not candidate["breakout"]):
+            chart.update(status="BOUNDARIES_OBSERVED", structure=candidate)
+
+    ema = h5[-min(len(h5), 100):]
+    if len(ema) >= 20:
+        value = sum(bar["c"] for bar in ema[:20])/20
+        for bar in ema[20:]:
+            value += (bar["c"]-value)*2/21
+        chart["ema20"] = dict(value=value, bar=ema[-1]["t"], input_bars=len(ema))
+    age = (asof-stamp(latest["t"])).total_seconds()/60
+    market_open = fx_hour_open(asof)
+    return dict(generated_at_utc=iso(datetime.now(UTC)), instrument="USD/JPY",
+                timeframes=dict(complete_5min=len(h5), complete_1h=len(h1), day_candles=len(daily)),
+                data_quality=dict(usable_for_current_trading=market_open and 0 <= age <= 10,
+                                  last_confirmed_1min_start_jst=latest["t"], last_close=n(latest["c"]),
+                                  market_session_status="OPEN" if market_open else "WEEKLY_CLOSED",
+                                  age_minutes=n(age), source_fetched_at_utc=(sources or {}).get("fetched_at")),
+                market_structure=dict(timeframe_assessments=frames, morning_background=background,
+                                      five_minute_structure=chart), decision={})
+
+
 def evaluate(minute, hourly, daily, asof, sources=None, extra=None, native_frames=None, report_profile=None,
              compact_chart_retry=False):
     asof=asof.astimezone(JST)
@@ -836,6 +909,8 @@ def evaluate(minute, hourly, daily, asof, sources=None, extra=None, native_frame
     h4=native_frames.get("4h") or aggregate(h1,240)
     if len(h5)<10 or len(h1)<10 or len(daily)<50:
         raise ValueError("insufficient_confirmed_multitimeframe_history")
+    if report_profile == "0830":
+        return morning_chart(minute, h5, h1, h4, daily, asof, sources)
     pl=upper_plateau(minute,asof)
     shock=shock_and_recovery(minute)
     ls=levels(h5,h15,h1,h4,daily,latest["c"])

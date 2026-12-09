@@ -663,7 +663,7 @@ function afternoonNewBands(swings, history, close, prior) {
     method: "CONFIRMED_5MIN_SWING_CLUSTERS", A: [], B: [],
     B_coverage: {start_jst: history[0]?.datetime ?? null,
       end_jst: history.at(-1)?.datetime ?? null, bars: history.length}};
-  if (!baseline) return result;
+  const previousBands = baseline ? prior.prior_band_observations : [];
   const median = values => {
     values.sort((a, b) => a - b);
     const middle = Math.floor(values.length / 2);
@@ -682,7 +682,7 @@ function afternoonNewBands(swings, history, close, prior) {
       const low = group[0].price - .005, high = group.at(-1).price + .005;
       const support = side === "support";
       if ((support ? high >= close : low <= close) ||
-          prior.prior_band_observations.some(band => band.low <= high && band.high >= low)) continue;
+          previousBands.some(band => band.low <= high && band.high >= low)) continue;
       const band = {side, low, high, distance_pips: Number((Math.abs(close - (low + high) / 2) * 100).toFixed(2)),
         swing_count: group.length, swing_times_jst: group.map(swing => swing.at_jst).sort()};
       result.A.push(band);
@@ -1643,14 +1643,21 @@ async function scheduledReport(data, profile, readPrior = github) {
     economic_releases: macro.economic_releases
   };
   const sources = Object.entries(macro.saved_markets ?? {})
-    .filter(([file]) => file !== "fx_flow_sources.json");
+    .filter(([file]) => file !== "fx_flow_sources.json")
+    .map(([file, evidence]) => {
+      if (!evidence?.report_windows ||
+          !["tfx_usdjpy.json", "cftc_positions_latest.json"].includes(file)) return [file, evidence];
+      const {report_windows, daily, weekly, statistics, current, ...metadata} = evidence;
+      return [file, {...metadata, report_windows: {
+        [profile]: report_windows[profile] ?? {status: "UNAVAILABLE"}
+      }}];
+    });
   const audit = {analysis_integration: price.analysis_integration, twelve_data_requests: price.twelve_data_requests,
     data_quality: price.data_quality, required_frames: frames, series_audit: select(price.series_audit)};
   const sections = {
     technical,
     ...(profile === "06" ? {} : {prior_report_comparison: comparison, limit_candidates: afternoonBands ?? price.limit_candidates ?? null}),
     macro: macroSummary, markets: {cross_market: macro.cross_market},
-    ...Object.fromEntries(sources.map(([file, evidence]) => [file, evidence])),
     audit,
     delivery: {
       profile, snapshot_id: snapshotId, adopted_bar: data.latest_confirmed_1min_bar,
@@ -1667,7 +1674,8 @@ async function scheduledReport(data, profile, readPrior = github) {
         native_candle_sources: audit.analysis_integration.native_candle_sources,
         python_native_frames_used: audit.analysis_integration.python_native_frames_used,
         python_computed_at_utc: audit.analysis_integration.python_computed_at_utc}
-    }
+    },
+    ...Object.fromEntries(sources)
   };
   // MCP text blocks carry only one copy of each section and share the immutable run identity.
   return {content: Object.entries(sections).map(([section, value]) => ({

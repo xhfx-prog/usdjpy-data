@@ -180,5 +180,8 @@ test("afternoon bands require a new cluster and report pre-window reaction evide
  assert.equal(result.B[0].samples,3);
  assert.equal(result.B[0].median_favorable_pips,22.5);
  assert.equal(classify(swings, history, 160.20, {prior_band_observations:[{low:159.99,high:160.02}]}).A.length,0);
- assert.equal(classify(swings, history, 160.20, {}).status,"PRIOR_BANDS_UNAVAILABLE");
+ const unavailable = classify(swings, history, 160.20, {});
+ assert.equal(unavailable.status,"PRIOR_BANDS_UNAVAILABLE");
+ assert.deepEqual(unavailable.A, result.A);
+ assert.deepEqual(unavailable.B, result.B);
 });

@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "report_date_jst": "2026-12-11",
+  "profile": "0830",
+  "snapshot_id": "716282d481b057b83b86e88aa6a84fe97c52027d157c7fa70e679991736aad36",
+  "adopted_bar": "2026-12-11 08:24:00",
+  "close": 161.61975,
+  "displayed_bands": [
+    {
+      "side": "support",
+      "low": 161.30382,
+      "high": 161.30382
+    },
+    {
+      "side": "resistance",
+      "low": 161.74976,
+      "high": 161.74976
+    }
+  ],
+  "report_window": {
+    "start_jst": "2026-12-11 06:00:00",
+    "end_jst": "2026-12-11 08:30:00",
+    "baseline_slot": "06",
+    "adopted_bar": "2026-12-11 08:24:00",
+    "status": "INCOMPLETE_WINDOW",
+    "expected_bars": 150,
+    "observed_bars": 145,
+    "missing_bars": 5,
+    "missing_bar_examples_jst": [
+      "2026-12-11 08:25:00",
+      "2026-12-11 08:26:00",
+      "2026-12-11 08:27:00",
+      "2026-12-11 08:28:00",
+      "2026-12-11 08:29:00"
+    ],
+    "missing_baseline_bar": false,
+    "observed_high": 161.74003,
+    "observed_low": 161.30382,
+    "observed_range_pips": 43.621,
+    "observed_first_bar": "2026-12-11 06:00:00",
+    "observed_last_bar": "2026-12-11 08:24:00"
+  },
+  "audit": {
+    "data_quality": {
+      "usable_for_current_trading": true,
+      "last_confirmed_1min_start_jst": "2026-12-11 08:24:00",
+      "last_close": 161.61975,
+      "market_session_status": "OPEN",
+      "age_minutes": 1.99547,
+      "source_fetched_at_utc": "2026-12-10T23:25:58.933Z"
+    },
+    "required_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "5min",
+      "1min"
+    ],
+    "observed_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "1min",
+      "5min"
+    ],
+    "twelve_data_requests": 4,
+    "python_snapshot_lag_in_candles": 0,
+    "python_recomputed": true,
+    "python_analysis_status": "COMPLETE",
+    "python_evaluations": 1,
+    "python_history_profile": "LIVE_BOUNDED",
+    "native_candle_sources": {
+      "5min": "TWELVE_DATA_NATIVE",
+      "15min": "TWELVE_DATA_NATIVE",
+      "4h": "TWELVE_DATA_NATIVE_WITH_HISTORICAL_1H_BACKFILL"
+    },
+    "python_native_frames_used": [
+      "15min",
+      "4h",
+      "5min"
+    ],
+    "python_computed_at_utc": "2026-12-10T23:25:59+00:00"
+  },
+  "prior_report_comparison": {
+    "status": "PRIOR_REPORT_UNAVAILABLE",
+    "path": "report_snapshots/2026-12-11/delivered-06.json",
+    "error": "GitHub HTTP 404: control/report_deliveries/2026-12-11-06.json",
+    "archive_error": "GitHub HTTP 404: report_snapshots/2026-12-11/delivered-06.json"
+  }
+}

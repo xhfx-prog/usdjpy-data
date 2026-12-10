@@ -1,0 +1,117 @@
+{
+  "delivery": {
+    "profile": "1330",
+    "snapshot_id": "f72a297e99ccfbcae1b804981da33321d452372c3fd47f8f9f96642b782e49da",
+    "adopted_bar": "2026-12-10 13:30:00",
+    "fetched_at": "2026-12-10T04:31:49.320Z",
+    "close": 161.07976,
+    "report_window": {
+      "start_jst": "2026-12-10 08:30:00",
+      "end_jst": "2026-12-10 13:30:00",
+      "baseline_slot": "0830",
+      "adopted_bar": "2026-12-10 13:30:00",
+      "status": "COMPLETE",
+      "bars": 300,
+      "base_bar": "2026-12-10 08:29:00",
+      "end_bar": "2026-12-10 13:29:00",
+      "start_close": 161.04428,
+      "end_close": 161.09334,
+      "change_pips": 4.906,
+      "high": 161.17554,
+      "high_at": "2026-12-10 09:42:00",
+      "low": 160.75105,
+      "low_at": "2026-12-10 10:49:00",
+      "range_pips": 42.449
+    },
+    "prior_report_comparison": {
+      "prior_snapshot_id": "640fb91451aa2842f1a6bd5c9b8cf11788b1c57e3ebd340a2e4b26fc18e85656",
+      "prior_source": "ARCHIVE",
+      "base_bar": "2026-12-10 08:26:00",
+      "end_bar": "2026-12-10 13:30:00",
+      "start_close": 161.07732,
+      "end_close": 161.07976,
+      "change_pips": 0.244,
+      "status": "COMPLETE",
+      "bars": 304,
+      "expected_open_bars": 304,
+      "observed_high": 161.17554,
+      "observed_low": 160.75105,
+      "observed_range_pips": 42.449,
+      "prior_band_observations": [
+        {
+          "side": "support",
+          "low": 160.97626,
+          "high": 160.98444,
+          "evidence_timeframe": "1min",
+          "first_touch": "2026-12-10 10:03:00",
+          "first_close_beyond": "2026-12-10 10:03:00",
+          "first_retest_close_beyond": "2026-12-10 10:04:00",
+          "favorable_excursion_pips": null
+        },
+        {
+          "side": "resistance",
+          "low": 161.39149,
+          "high": 161.48115,
+          "evidence_timeframe": "1min",
+          "first_touch": null,
+          "first_close_beyond": null,
+          "first_retest_close_beyond": null,
+          "favorable_excursion_pips": null
+        },
+        {
+          "side": "resistance",
+          "low": 161.69167,
+          "high": 161.69167,
+          "evidence_timeframe": "1min",
+          "first_touch": null,
+          "first_close_beyond": null,
+          "first_retest_close_beyond": null,
+          "favorable_excursion_pips": null
+        }
+      ]
+    },
+    "audit": {
+      "data_quality": {
+        "market_session_status": "OPEN",
+        "usable_for_current_trading": true,
+        "last_confirmed_1min_start_jst": "2026-12-10 13:30:00",
+        "last_close": 161.07976
+      },
+      "required_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "15min",
+        "5min",
+        "1min"
+      ],
+      "observed_frames": [],
+      "twelve_data_requests": 1,
+      "python_snapshot_lag_in_candles": null,
+      "python_recomputed": false,
+      "python_analysis_status": "NOT_RUN_BY_DESIGN",
+      "python_evaluations": 0,
+      "python_history_profile": null,
+      "native_candle_sources": {},
+      "python_native_frames_used": [],
+      "python_computed_at_utc": null
+    }
+  },
+  "displayed_bands": [
+    {
+      "side": "support",
+      "low": 160.9884,
+      "high": 161.00912
+    },
+    {
+      "side": "support",
+      "low": 161.03828000000001,
+      "high": 161.07768
+    },
+    {
+      "side": "resistance",
+      "low": 161.10132000000002,
+      "high": 161.13864
+    }
+  ]
+}

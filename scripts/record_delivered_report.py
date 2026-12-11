@@ -25,7 +25,9 @@ def record(payload):
     if profile not in PROFILES or not re.fullmatch(r"[a-f0-9]{64}", snapshot_id):
         raise ValueError("Invalid report identity")
     sections = {block["section"]: block["data"] for block in blocks}
-    required = BLOCKS | ({"limit_candidates", "prior_report_comparison"} if profile != "06" else set())
+    required = BLOCKS | ({"prior_report_comparison"} if profile != "06" else set())
+    if profile == "1330":
+        required.add("limit_candidates")
     if len(sections) != len(blocks) or not required <= sections.keys():
         raise ValueError("Missing or repeated report sections")
     technical = sections["technical"]

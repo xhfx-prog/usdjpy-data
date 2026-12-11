@@ -1,4 +1,5 @@
 """Position statistics in USD/JPY direction, with calendar-week comparisons."""
+from calendar import monthrange
 from datetime import date, timedelta
 
 
@@ -127,6 +128,7 @@ def tfx_statistics(snapshot, as_of):
             "samples": days,
         }
     annual = {}
+    calendar_comparisons = {}
     if rows:
         latest = date.fromisoformat(rows[-1]["trade_date"])
         try:
@@ -138,4 +140,26 @@ def tfx_statistics(snapshot, as_of):
                   for field in ("volume", "open_interest")}
         annual.update(start_date=start.isoformat(), oldest_observation=sample[0]["trade_date"],
                       trade_date=latest.isoformat())
-    return {"weekly": weekly, "daily": daily, "daily_one_year": annual}
+        previous_month = latest.replace(day=1) - timedelta(days=1)
+        previous_month = previous_month.replace(day=min(latest.day, monthrange(
+            previous_month.year, previous_month.month)[1]))
+        targets = {
+            "previous_trading_day": date.fromisoformat(rows[-2]["trade_date"]) if len(rows) > 1 else None,
+            "previous_week": latest - timedelta(days=7),
+            "previous_month": previous_month,
+        }
+        current = rows[-1]["open_interest"]
+        for name, target in targets.items():
+            prior = next((row for row in reversed(rows[:-1])
+                          if target and row["trade_date"] <= target.isoformat()), None)
+            if prior:
+                value = prior["open_interest"]
+                calendar_comparisons[name] = {
+                    "target_date": target.isoformat(), "trade_date": prior["trade_date"],
+                    "open_interest": value, "change": current - value,
+                    "change_pct": (current - value) * 100 / value if value else None,
+                }
+            else:
+                calendar_comparisons[name] = {"status": "INSUFFICIENT_HISTORY"}
+    return {"weekly": weekly, "daily": daily, "daily_one_year": annual,
+            "daily_open_interest_calendar": calendar_comparisons}

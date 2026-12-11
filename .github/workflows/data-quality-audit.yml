@@ -3,6 +3,10 @@ on:
   push:
     paths:
       - 'scripts/audit_data_quality.py'
+      - 'scripts/collect_tfx.py'
+      - 'scripts/position_statistics.py'
+      - 'scripts/record_delivered_report.py'
+      - '.github/workflows/tfx-usdjpy.yml'
       - 'fetch_usdjpy.py'
       - 'scripts/verify_delivered_report.py'
       - 'tests/**'

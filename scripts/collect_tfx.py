@@ -355,10 +355,13 @@ def main():
     daily = old.get("daily", {})
     weekly = old.get("weekly", {})
     weekly_due = (weekly.get("actual_newest") or "") < weekly_target(today).isoformat()
-    daily_checked = daily.get("checked_at_utc")
-    if (args.retry and daily_checked and
-            datetime.fromisoformat(daily_checked).astimezone(JST).date() == today and
-            daily.get("publication_status") == "PUBLISHED_AND_ACQUIRED" and not weekly_due):
+    last_verified = daily.get("last_success_at_utc")
+    advertised = daily.get("latest_official_trade_date")
+    expected = daily.get("expected_trade_date")
+    if (args.retry and last_verified and
+            datetime.fromisoformat(last_verified).astimezone(JST).date() == today and
+            advertised and expected and daily.get("actual_newest") == advertised and
+            advertised >= expected and not weekly_due):
         print("Latest published TFX daily and weekly already acquired; zero source requests")
         return
     result = collect(old, backfill_limit=0 if args.retry else args.backfill_limit,

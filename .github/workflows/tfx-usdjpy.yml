@@ -4,10 +4,6 @@ on:
   push:
     branches: [main]
     paths:
-      - 'scripts/collect_tfx.py'
-      - 'scripts/position_statistics.py'
-      - 'scripts/collect_cftc_positions.py'
-      - '.github/workflows/tfx-usdjpy.yml'
       - 'control/tfx_refresh_request.json'
   schedule:
     # JST 10:15 and 12:45, including Saturday's Friday session publication.

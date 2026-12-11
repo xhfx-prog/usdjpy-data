@@ -1,7 +1,6 @@
 {
-  "request_id": "production-gap-confirm-2026-12-11T06:01:09.946Z",
+  "request_id": "production-normal-ohlc-2026-12-11T06:02:26.894Z",
   "requested_by": "chatgpt",
-  "reason": "Verify remaining bounded historical candidates and confirm idempotence",
-  "requested_at_utc": "2026-12-11T06:01:09.946Z",
-  "verify_archive_gaps": true
+  "reason": "Verify normal production OHLC publishing after archive reconciliation",
+  "requested_at_utc": "2026-12-11T06:02:26.894Z"
 }

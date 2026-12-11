@@ -97,7 +97,8 @@ def run(root, *, require_tfx=False):
                 results[tfx_key][name] = {key: feed[key] for key in (
                     "status", "total_records", "actual_oldest", "actual_newest",
                     "missing_source_trade_dates", "last_success_at_utc")}
-                if not feed["history"] or feed.get("publication_status") in ("PUBLISHED_NOT_ACQUIRED", "FETCH_FAILED", "PARSE_FAILED"):
+                if require_tfx and (not feed["history"] or feed.get("publication_status") in
+                                    {"PUBLISHED_NOT_ACQUIRED", "FETCH_FAILED", "PARSE_FAILED"}):
                     results[tfx_key]["status"] = "FAIL"
     manifests={}
     for interval in ("1min","1h","1day"):

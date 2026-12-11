@@ -110,7 +110,7 @@ def tfx_statistics(snapshot, as_of):
     ])
     rows = available("daily")
     daily = {}
-    for days in (1, 5, 20):
+    for days in (1, 5, 20, 60):
         preceding = rows[-days-1:-1]
         if len(preceding) < days:
             daily[days] = {"status": "INSUFFICIENT_HISTORY", "samples": len(preceding)}
@@ -126,4 +126,16 @@ def tfx_statistics(snapshot, as_of):
             "volume_multiple": latest["volume"] / average if average else None,
             "samples": days,
         }
-    return {"weekly": weekly, "daily": daily}
+    annual = {}
+    if rows:
+        latest = date.fromisoformat(rows[-1]["trade_date"])
+        try:
+            start = latest.replace(year=latest.year - 1)
+        except ValueError:
+            start = latest.replace(year=latest.year - 1, day=28)
+        sample = [row for row in rows if row["trade_date"] >= start.isoformat()]
+        annual = {field: distribution(rows[-1][field], [row[field] for row in sample])
+                  for field in ("volume", "open_interest")}
+        annual.update(start_date=start.isoformat(), oldest_observation=sample[0]["trade_date"],
+                      trade_date=latest.isoformat())
+    return {"weekly": weekly, "daily": daily, "daily_one_year": annual}

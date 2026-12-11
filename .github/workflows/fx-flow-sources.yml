@@ -5,8 +5,6 @@ on:
       - 'scripts/collect_fx_flow_sources.py'
       - '.github/workflows/fx-flow-sources.yml'
   workflow_dispatch:
-  schedule:
-    - cron: '45 20,23 * * 1-6'
 permissions:
   contents: write
 concurrency:

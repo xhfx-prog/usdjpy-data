@@ -8,10 +8,19 @@ on:
       - 'scripts/position_statistics.py'
       - 'scripts/collect_cftc_positions.py'
       - '.github/workflows/tfx-usdjpy.yml'
+      - 'control/tfx_refresh_request.json'
   schedule:
-    # JST 07:35, 08:35, 10:35, 12:35, 16:35 and 21:35.
-    - cron: '35 22,23,1,3,7,12 * * *'
+    # JST 10:15 and 12:45, including Saturday's Friday session publication.
+    - cron: '15 1 * * 1-6'
+    - cron: '45 3 * * 1-6'
+    # Preserve access to Friday US CFTC releases for Saturday's 08:30 report.
+    - cron: '35 22 * * 5'
   workflow_dispatch:
+    inputs:
+      backfill_limit:
+        description: Maximum historical daily CSV requests
+        type: number
+        default: 20
 
 permissions:
   contents: write
@@ -32,14 +41,25 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install Excel reader
+        if: github.event.schedule != '35 22 * * 5'
         run: python -m pip install 'xlrd==2.0.1'
       - name: Collect official data and validate before saving
         id: tfx
         continue-on-error: true
-        run: python scripts/collect_tfx.py
+        if: github.event.schedule != '35 22 * * 5'
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          BACKFILL_LIMIT: ${{ inputs.backfill_limit }}
+        run: |
+          if [[ "$SCHEDULE" == '45 3 * * 1-6' ]]; then
+            python scripts/collect_tfx.py --retry
+          else
+            python scripts/collect_tfx.py --backfill-limit "${BACKFILL_LIMIT:-20}"
+          fi
       - name: Collect CFTC TFF futures positions
         id: cftc
         continue-on-error: true
+        if: github.event.schedule != '45 3 * * 1-6'
         run: python scripts/collect_cftc_positions.py
       - name: Publish verified data or explicit fallback
         if: always() && !cancelled() && (steps.tfx.outcome == 'success' || steps.tfx.outcome == 'failure' || steps.cftc.outcome == 'success' || steps.cftc.outcome == 'failure')
@@ -57,7 +77,7 @@ jobs:
           done
           exit 1
       - name: Flag source or validation failures after publishing fallback
-        if: always() && !cancelled()
+        if: always() && !cancelled() && github.event.schedule != '35 22 * * 5'
         env:
           TFX_OUTCOME: ${{ steps.tfx.outcome }}
         run: |
@@ -69,13 +89,16 @@ jobs:
           snapshot = load_json(OUT)
           for name in SERIES:
               print(name, snapshot[name]["status"], snapshot[name]["errors"])
-          raise SystemExit(any(snapshot[name]["status"] != "SOURCE_VERIFIED" for name in SERIES))
+          raise SystemExit(any(snapshot[name].get("publication_status") in
+                               {"PUBLISHED_NOT_ACQUIRED", "FETCH_FAILED", "PARSE_FAILED"}
+                               or not snapshot[name]["history"] for name in SERIES))
           PY
       - name: Flag CFTC collection failure after publishing fallback
-        if: always() && !cancelled() && steps.cftc.outcome != 'success'
+        if: always() && !cancelled() && github.event.schedule != '45 3 * * 1-6' && steps.cftc.outcome != 'success'
         run: exit 1
 
   isolation-test:
+    if: github.event_name == 'push' && github.event.schedule == ''
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:

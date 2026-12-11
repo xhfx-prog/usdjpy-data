@@ -145,7 +145,7 @@ test("TFX daily availability follows observation time, with weekly data independ
     weekly: {history: [weekly], status: "SCHEDULED_FALLBACK", checked_at_utc: "2026-11-26T23:21:00Z"},
   }, Date.parse("2026-11-27T00:00:00Z"));
   assert.equal(evidence.report_windows["06"].daily.latest.volume, 20307);
-  assert.equal(evidence.report_windows["09"].daily.latest.volume, 9034);
+  assert.equal(evidence.report_windows["09"], undefined);
   assert.equal(evidence.report_windows["0830"].daily.latest.volume, 9034);
   assert.equal(evidence.report_windows["1330"], undefined);
   assert.equal(evidence.daily.status, "LATEST_PUBLISHED");
@@ -185,9 +185,10 @@ test("report window requires all minutes and distinguishes weekly closure", () =
   assert.equal(complete.status,"COMPLETE");
   assert.equal(complete.bars,150);
   assert.equal(complete.change_pips,150);
-  const early = reportWindow({...data, report_minutes:report_minutes.slice(0,-1)},"0830");
-  assert.equal(early.status,"INCOMPLETE_WINDOW");
-  assert.equal(early.missing_bars,1);
+  const early = reportWindow({...data, fetched_at:"2026-12-04T08:29:30+09:00", report_minutes:report_minutes.slice(0,-1)},"0830");
+  assert.equal(early.status,"PENDING_WINDOW");
+  assert.equal(early.missing_bars,0);
+  assert.equal(early.unconfirmed_bars,1);
   assert.equal(Object.hasOwn(early,"change_pips"),false);
   const interiorGap = reportWindow({...data, report_minutes:report_minutes.filter((_,i) => i!==40)},"0830");
   assert.equal(interiorGap.status,"INCOMPLETE_WINDOW");

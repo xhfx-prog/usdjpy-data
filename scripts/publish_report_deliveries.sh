@@ -29,12 +29,13 @@ for input in "${inputs[@]}"; do
     git fetch --no-tags origin main
     git switch --detach origin/main
     output=$(python3 scripts/record_delivered_report.py --inbox "$inbox")
-    git add -- "$output"
+    audit=$(python3 scripts/verify_delivered_report.py --inbox "$inbox" --archive "$output")
+    git add -- "$output" "$audit"
     if git diff --cached --quiet; then
       published=true
       break
     fi
-    git commit -m "Archive delivered USDJPY report" -- "$output"
+    git commit -m "Archive delivered USDJPY report" -- "$output" "$audit"
     if git push origin HEAD:main; then
       published=true
       break

@@ -168,40 +168,96 @@ def manifest(root, interval, split):
     })
 
 
-def verify_archive_gaps():
-    """Probe bounded saved gap candidates with the existing archive provider."""
-    from scripts.audit_data_quality import intraday_gap_candidates
+def verify_archive_gaps(max_requests=4):
+    """Reconcile interior archive gaps with confirmed Twelve Data candles."""
+    from scripts.audit_data_quality import intraday_gap_candidates, daily_gap_candidates
 
-    summaries = []
-    for interval, root, partition_digits, key in (
-            ("1min", MINS, 10, "date_jst"), ("1h", HOURS, 7, "month_jst")):
-        dates = {bar["datetime"] for path in root.glob("*.json") for bar in values(path)}
-        gaps = intraday_gap_candidates(sorted(dates), interval)
-        days = read(DATA / f"history_{interval}_index.json")["retention_calendar_days"]
-        cutoff = (NOW.astimezone(JST).date() - timedelta(days=days)).isoformat() if days else None
-        for gap in gaps[-4:]:
+    path = DATA / "archive_gap_verification.json"
+    previous = read(path)
+    def identity(row):
+        return row["interval"], row["after"], row["before"]
+
+    evidence = {identity(row): row for row in previous.get("gaps", [])}
+    terminal = {"NO_PROVIDER_BARS_BETWEEN_ANCHORS", "RESTORED_PROVIDER_BARS",
+                "PROVIDER_HISTORY_UNAVAILABLE"}
+    configs = (("1min", MINS, 10, "date_jst"), ("1h", HOURS, 7, "month_jst"),
+               ("1day", DAYS, 4, "year_exchange"))
+    candidate_keys = set()
+    requests = 0
+    for interval, root, digits, key in configs:
+        saved = {bar["datetime"]: bar for part in root.glob("*.json") for bar in values(part)}
+        detect = daily_gap_candidates if interval == "1day" else intraday_gap_candidates
+        gaps = detect(sorted(saved), interval)
+        candidate_keys.update((interval, gap["after"], gap["before"]) for gap in gaps)
+        additions = []
+        for gap in sorted(gaps, key=lambda g: (g["potentially_open_bars"] > 500,
+                                              g["before"]), reverse=True):
             left, right = gap["after"], gap["before"]
-            record = {"interval": interval, **gap, "restored_bars": 0}
+            gap_key = interval, left, right
+            prior = evidence.get(gap_key)
+            if prior and prior["status"] in terminal:
+                continue
+            if prior and prior.get("retry_after_utc", "") > NOW.isoformat():
+                continue
+            record = {"interval": interval, **gap, "restored_bars": 0,
+                      "status": "UNVERIFIED_CANDIDATE"}
+            if requests >= max_requests or not os.environ.get("TWELVE_API_KEY"):
+                evidence.setdefault(gap_key, record)
+                continue
+            requests += 1
             try:
-                returned = fetch(interval, start_date=left, end_date=right)
-                anchors = {row["datetime"] for row in returned}
+                size = min(5000, max(50, gap["potentially_open_bars"] + 2))
+                returned = fetch(interval, outputsize=size, start_date=left, end_date=right)
+                returned_times = {row["datetime"] for row in returned}
                 found = [row for row in returned if left < row["datetime"] < right
-                         and row["datetime"] not in dates]
+                         and row["datetime"] not in saved]
                 if found:
-                    archive(interval, root, found, lambda stamp: stamp[:partition_digits], cutoff)
-                    dates.update(row["datetime"] for row in found)
-                    record.update(status="RESTORED_PROVIDER_BARS", restored_bars=len(found))
-                elif {left, right} <= anchors:
+                    # Existing rows are never overwritten during gap repair.
+                    additions.extend(found)
+                    saved.update((row["datetime"], row) for row in found)
+                    record.update(status="CONFIRMED_MISSING", confirmed_bars=len(found),
+                                  confirmed_timestamps=[row["datetime"] for row in found])
+                elif {left, right} <= returned_times:
                     record["status"] = "NO_PROVIDER_BARS_BETWEEN_ANCHORS"
                 else:
-                    record["status"] = "PROVIDER_COVERAGE_UNCONFIRMED"
+                    record["status"] = "PROVIDER_HISTORY_UNAVAILABLE"
             except (OSError, ValueError, RuntimeError) as error:
-                record.update(status="PROVIDER_REQUEST_FAILED", error=str(error)[:220])
-            summaries.append(record)
-            print("Archive gap:", record)
-        manifest(root, interval, key)
-    store(DATA / "archive_gap_verification.json", {"checked_at_utc": NOW.isoformat(),
-          "source": "Twelve Data", "gaps": summaries})
+                detail = str(error)[:220]
+                known_limit = any(phrase in detail.lower() for phrase in
+                                  ("historical data is not available", "earliest available",
+                                   "outside the available", "history limit"))
+                record.update(status="PROVIDER_HISTORY_UNAVAILABLE" if known_limit else "UNVERIFIED_CANDIDATE",
+                              error=detail, checked_at_utc=NOW.isoformat(),
+                              retry_after_utc=(NOW + timedelta(hours=24)).isoformat())
+            record["checked_at_utc"] = NOW.isoformat()
+            evidence[gap_key] = record
+            print("Archive gap:", {k: v for k, v in record.items() if k != "confirmed_timestamps"})
+        if additions:
+            # These timestamps are bounded by existing archive anchors, so retention
+            # is unchanged. Keep the compatibility snapshot and its cutoff untouched.
+            archive(interval, root, additions, lambda stamp: stamp[:digits], None)
+            manifest(root, interval, key)
+            restored = {bar["datetime"] for part in {bar["datetime"][:digits] for bar in additions}
+                        for bar in values(root / (part + ".json"))}
+            for gap_key, row in evidence.items():
+                if gap_key[0] == interval and row["status"] == "CONFIRMED_MISSING":
+                    count = sum(at in restored for at in row["confirmed_timestamps"])
+                    if count != row["confirmed_bars"]:
+                        raise RuntimeError(f"Archive gap save failed for {gap_key}")
+                    row.update(status="RESTORED_PROVIDER_BARS", restored_bars=count)
+            current = detect(sorted(saved), interval)
+            candidate_keys.difference_update(k for k in tuple(candidate_keys) if k[0] == interval)
+            for gap in current:
+                gap_key = interval, gap["after"], gap["before"]
+                candidate_keys.add(gap_key)
+                evidence.setdefault(gap_key, {"interval": interval, **gap, "restored_bars": 0,
+                                              "status": "UNVERIFIED_CANDIDATE"})
+    result = {"source": "Twelve Data", "provider_requests_last_run": requests,
+              "gaps": [{**row, "active": key in candidate_keys} for key, row in sorted(evidence.items())],
+              "candidate_intervals": len(candidate_keys)}
+    if any(previous.get(key) != value for key, value in result.items()):
+        store(path, {**result, "checked_at_utc": NOW.isoformat()})
+    print("Archive reconciliation:", requests, "provider requests;", len(candidate_keys), "current candidate intervals")
 
 
 NATIVE_KEEP = {"5min": 800, "15min": 320, "4h": 600}
@@ -394,4 +450,6 @@ for obsolete in ("5min", "15min", "4h"):
     (DATA / ("usdjpy_" + obsolete + ".json")).unlink(missing_ok=True)
 if errors:
     print("Archive warnings:", errors)
+if "--reconcile-gaps" in sys.argv:
+    verify_archive_gaps()
 print("USDJPY update complete")

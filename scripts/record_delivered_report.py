@@ -84,6 +84,13 @@ def archive_input(payload, source=None):
         return record(payload)
     delivery = payload["delivery"]
     snapshot = delivery_record(delivery, payload["displayed_bands"])
+    if "report_body" in payload:
+        body = payload["report_body"]
+        if not isinstance(body, str) or not 0 < len(body.encode("utf-8")) <= 100_000:
+            raise ValueError("Invalid delivered report body")
+        snapshot["report_body"] = body
+        snapshot["fetched_at"] = delivery["fetched_at"]
+        snapshot["execution_started_at"] = payload.get("execution_started_at")
     if source and source.stem != f'{snapshot["report_date_jst"]}-{snapshot["profile"]}':
         raise ValueError("Inbox filename does not match report date and profile")
     return snapshot

@@ -2,6 +2,11 @@ name: Update USDJPY Data
 
 on:
   workflow_dispatch:
+    inputs:
+      reconcile_gaps:
+        description: Reconcile historical gaps without refreshing the live snapshot
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -39,12 +44,16 @@ jobs:
         id: fetch
         env:
           TWELVE_API_KEY: ${{ secrets.TWELVE_API_KEY }}
+          GAP_ONLY: ${{ inputs.reconcile_gaps }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = push ] && python -c 'import json,sys; sys.exit(not json.load(open("control/refresh_request.json")).get("verify_archive_gaps"))'; then
+          if [ "$GAP_ONLY" = true ] || { [ "$GITHUB_EVENT_NAME" = push ] && python -c 'import json,sys; sys.exit(not json.load(open("control/refresh_request.json")).get("verify_archive_gaps"))'; }; then
             python fetch_usdjpy.py --verify-archive-gaps
             python scripts/audit_data_quality.py --require-tfx
           elif [ "$GITHUB_EVENT_NAME" = push ] && python -c 'import json,sys; sys.exit(not json.load(open("control/refresh_request.json")).get("native_only"))'; then
             python fetch_usdjpy.py --native-only
+          elif [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(TZ=Asia/Tokyo date +%H)" = 11 ]; then
+            python fetch_usdjpy.py --reconcile-gaps
+            python scripts/audit_data_quality.py
           else
             python fetch_usdjpy.py
           fi
@@ -56,15 +65,17 @@ jobs:
       - name: Generate deterministic USDJPY analysis
         id: analyze
         if: steps.fetch.outcome == 'success'
+        env:
+          GAP_ONLY: ${{ inputs.reconcile_gaps }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = push ] && python -c 'import json,sys; sys.exit(not json.load(open("control/refresh_request.json")).get("verify_archive_gaps"))'; then
+          if [ "$GAP_ONLY" = true ] || { [ "$GITHUB_EVENT_NAME" = push ] && python -c 'import json,sys; sys.exit(not json.load(open("control/refresh_request.json")).get("verify_archive_gaps"))'; }; then
             echo "Archive-only verification request"
           else
             python analyze_usdjpy.py
           fi
 
       - name: Update daily and four-hour context charts
-        if: steps.fetch.outcome == 'success'
+        if: steps.fetch.outcome == 'success' && !inputs.reconcile_gaps
         run: |
           changed="$(python scripts/build_context_charts.py --check)"
           if [ -n "$changed" ]; then

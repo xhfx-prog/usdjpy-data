@@ -33,16 +33,37 @@ def intraday_gap_candidates(stamps, interval):
             candidates.append({"after": left, "before": right, "potentially_open_bars": missing})
     return candidates
 
+def daily_gap_candidates(stamps, interval):
+    candidates = []
+    for left, right in zip(stamps, stamps[1:]):
+        cursor = datetime.fromisoformat(left).date() + timedelta(days=1)
+        end = datetime.fromisoformat(right).date()
+        expected = 0
+        while cursor < end:
+            expected += cursor.weekday() < 5
+            cursor += timedelta(days=1)
+        if expected:
+            candidates.append({"after": left, "before": right, "potentially_open_bars": expected})
+    return candidates
+
+
 def audit_bars(obj, interval):
     rows=obj["data"]["values"]
     if not rows: raise ValueError("empty OHLC")
     stamps=[r["datetime"] for r in rows]
     invalid=0
+    expected_timezone = "Exchange timezone" if interval == "1day" else "Asia/Tokyo"
+    timezone_ok = obj.get("timezone") == expected_timezone
+    stamp_format = "%Y-%m-%d" if interval == "1day" else "%Y-%m-%d %H:%M:%S"
     for r in rows:
         try:
             o,h,l,c=(float(r[k]) for k in ("open","high","low","close"))
             if not all(math.isfinite(v) for v in (o,h,l,c)) or not 0<l<=min(o,c)<=max(o,c)<=h: invalid+=1
-            datetime.fromisoformat(r["datetime"])
+            at = datetime.fromisoformat(r["datetime"])
+            if (at.strftime(stamp_format) != r["datetime"] or at.second or
+                    interval == "1h" and at.minute or
+                    any(type(r[field]) not in (int, float, str) for field in ("open", "high", "low", "close"))):
+                invalid += 1
         except (ValueError,TypeError,KeyError): invalid+=1
     duplicate=len(stamps)-len(set(stamps))
     ordered=stamps==sorted(stamps,reverse=True)
@@ -51,7 +72,7 @@ def audit_bars(obj, interval):
         delta=timedelta(minutes=1 if interval=="1min" else 60)
         for a,b in zip(sorted(set(stamps)),sorted(set(stamps))[1:]):
             if datetime.fromisoformat(b)-datetime.fromisoformat(a)>delta: gaps+=1
-    return {"count":len(rows),"first":min(stamps),"last":max(stamps),"invalid":invalid,"duplicates":duplicate,"descending":ordered,"gap_intervals_including_market_closures":gaps,"ok":not invalid and not duplicate and ordered}
+    return {"count":len(rows),"first":min(stamps),"last":max(stamps),"invalid":invalid,"duplicates":duplicate,"descending":ordered,"gap_intervals_including_market_closures":gaps,"timezone_valid":timezone_ok,"ok":not invalid and not duplicate and ordered and timezone_ok}
 
 def run(root, *, require_tfx=False):
     results={}; parsed={}
@@ -76,7 +97,7 @@ def run(root, *, require_tfx=False):
                 results[tfx_key][name] = {key: feed[key] for key in (
                     "status", "total_records", "actual_oldest", "actual_newest",
                     "missing_source_trade_dates", "last_success_at_utc")}
-                if feed["missing_source_trade_dates"] or not feed["history"]:
+                if not feed["history"] or feed.get("publication_status") in ("PUBLISHED_NOT_ACQUIRED", "FETCH_FAILED", "PARSE_FAILED"):
                     results[tfx_key]["status"] = "FAIL"
     manifests={}
     for interval in ("1min","1h","1day"):
@@ -118,8 +139,8 @@ def run(root, *, require_tfx=False):
                                     for field in ("open", "high", "low", "close")) for row in shared)
             if discrepancies:
                 errors.append(f"{discrepancies} snapshot bars disagree with archive")
-            if interval in ("1min", "1h"):
-                gaps = intraday_gap_candidates(sorted(archive), interval)
+            detect = daily_gap_candidates if interval == "1day" else intraday_gap_candidates
+            gaps = detect(sorted(archive), interval)
             if physical-seen: errors.append("unindexed partitions: "+", ".join(sorted(physical-seen)))
         except Exception as exc: errors.append(str(exc))
         manifests[interval]={"status":"FAIL" if errors else "PASS","errors":errors,

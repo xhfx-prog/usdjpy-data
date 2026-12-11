@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - 'scripts/audit_data_quality.py'
+      - 'fetch_usdjpy.py'
+      - 'scripts/verify_delivered_report.py'
       - 'tests/**'
       - 'scripts/merge_publish.py'
       - 'scripts/collect_fx_intraday.py'
@@ -12,11 +14,11 @@ on:
       - '.github/workflows/data-quality-audit.yml'
   workflow_dispatch:
   workflow_run:
-    workflows: ['Update USDJPY Data', 'Collect TFX USDJPY statistics']
+    workflows: ['Collect TFX USDJPY statistics']
     types: [completed]
     branches: [main]
   schedule:
-    - cron: '50 20,23 * * *'
+    - cron: '50 20 * * *'
 permissions:
   contents: read
 concurrency:

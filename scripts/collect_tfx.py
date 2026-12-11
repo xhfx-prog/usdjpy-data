@@ -1,4 +1,5 @@
 """Collect public TFX Click 365 USD/JPY daily and weekly statistics."""
+import argparse
 import csv
 import io
 import json
@@ -170,7 +171,7 @@ def available_snapshot(old, rows, expected, checked_at, errors, coverage=None):
     # A cached older source response must never displace the newest verified row.
     if expected and latest and latest["trade_date"] > max(expected):
         errors.append("TFX source returned a date older than the saved latest row")
-    status = "SOURCE_VERIFIED" if not errors and not missing else (
+    status = "SOURCE_VERIFIED" if expected and latest and latest["trade_date"] == max(expected) and not errors else (
         "SCHEDULED_FALLBACK" if latest else "UNAVAILABLE")
     return {"status": status, "checked_at_utc": checked_at,
             "last_success_at_utc": checked_at if status == "SOURCE_VERIFIED" else old.get("last_success_at_utc"),
@@ -181,7 +182,16 @@ def available_snapshot(old, rows, expected, checked_at, errors, coverage=None):
             "official_catalogue": coverage or old.get("official_catalogue")}
 
 
-def collect(previous):
+def prior_year(day):
+    return day.replace(year=day.year - 1, day=28 if (day.month, day.day) == (2, 29) else day.day)
+
+
+def weekly_target(day):
+    # The regular observation is last Tuesday, published this Tuesday.
+    return day - timedelta(days=(day.weekday() - 1) % 7 + 7)
+
+
+def collect(previous, *, backfill_limit=20, check_weekly=True):
     # Independent feeds so a corrupt XLS cannot suppress daily data.
     from concurrent.futures import ThreadPoolExecutor
 
@@ -190,7 +200,8 @@ def collect(previous):
         reports = parse_daily_index(index)
         catalogue = {**daily_catalogue(index), **{day: entry[0] for day, entry in reports.items()}}
         published_days = sorted(catalogue)
-        oldest_to_keep = published_days[-min(20, len(published_days))]
+        cutoff = prior_year(published_days[-1])
+        oldest_to_keep = max((day for day in published_days if day <= cutoff), default=published_days[0])
         saved = {date.fromisoformat(row["trade_date"]) for row in previous.get("daily", {}).get("history", [])}
         if saved:
             oldest_to_keep = min(oldest_to_keep, min(saved))
@@ -208,21 +219,22 @@ def collect(previous):
                 row["source_last_modified_at_utc"] = parsedate_to_datetime(modified).isoformat()
             return row, now_utc().isoformat()
 
-        rows, errors = [], []
-        # Fill older advertised holes as well as rechecking the five latest
-        # exchange listings. Limit catch-up work per run after a long outage.
-        missing = [day for day in expected if day not in saved and day not in reports]
+        rows, errors, failures = [], [], {}
+        missing = sorted(set(expected) - saved, reverse=True)
+        # Always prioritize current published reports. Catch up older dates in bounded batches.
+        recent = sorted(set(reports) - saved, reverse=True)
+        older = [day for day in missing if day not in reports]
         with ThreadPoolExecutor(max_workers=3) as downloads:
-            pending = {trade: downloads.submit(retrieve, trade) for trade in
-                       sorted(set(reports) | set(missing[:20]))}
+            pending = {trade: downloads.submit(retrieve, trade) for trade in recent + older[:backfill_limit]}
             for trade, future in pending.items():
                 try:
                     rows.append(future.result())
                 except (OSError, ValueError, csv.Error) as error:
                     errors.append(f"{trade}: {error}")
+                    failures[trade.isoformat()] = "FETCH_FAILED" if isinstance(error, OSError) else "PARSE_FAILED"
         coverage = {"oldest": published_days[0].isoformat(), "newest": published_days[-1].isoformat(),
                     "reports": len(published_days)}
-        return rows, [day.isoformat() for day in expected], errors, coverage
+        return rows, [day.isoformat() for day in expected], errors, coverage, failures
 
     def weekly():
         from xlrd.biffh import XLRDError
@@ -234,19 +246,46 @@ def collect(previous):
         observed = now_utc().isoformat()
         dates = [day.isoformat() for day in sorted(rows)]
         return [(rows[day], observed) for day in sorted(rows)], dates, [], {
-            "oldest": dates[0], "newest": dates[-1], "reports": len(dates)}
+            "oldest": dates[0], "newest": dates[-1], "reports": len(dates)}, {}
 
     data = {"schema_version": 1, "market": "TFX Click 365", "symbol": "USD/JPY",
             "unit": "contracts", "contract_size_usd": 10000}
     with ThreadPoolExecutor(max_workers=2) as executor:
-        futures = {name: executor.submit(handler) for name, handler in (("daily", daily), ("weekly", weekly))}
+        futures = {"daily": executor.submit(daily)}
+        if check_weekly or not previous.get("weekly", {}).get("latest"):
+            futures["weekly"] = executor.submit(weekly)
+        else:
+            data["weekly"] = previous["weekly"]
         for name, future in futures.items():
             old = previous.get(name, {})
+            failure = None
             try:
-                rows, dates, errors, coverage = future.result()
-            except (OSError, ValueError) as error:
-                rows, dates, errors, coverage = [], old.get("source_trade_dates", []), [str(error)], None
-            data[name] = available_snapshot(old, rows, dates, now_utc().isoformat(), errors, coverage)
+                rows, dates, errors, coverage, failures = future.result()
+            except (OSError, ValueError, ImportError) as error:
+                failure = "FETCH_FAILED" if isinstance(error, OSError) else "PARSE_FAILED"
+                rows, dates, errors, coverage, failures = [], old.get("source_trade_dates", []), [str(error)], None, {}
+            now = now_utc()
+            feed = available_snapshot(old, rows, dates, now.isoformat(), errors, coverage)
+            day = now.astimezone(JST).date()
+            # Friday's session may be published Saturday. Japanese public holidays
+            # do not automatically close the FX exchange. The catalogue is authoritative.
+            target = day - timedelta(days=2 if day.weekday() == 6 else 3 if day.weekday() == 0 else 1)
+            if target.month == target.day == 1 or target.month == 1 and target.day == 2 and target.weekday() == 0:
+                target -= timedelta(days=1 if target.weekday() > 0 else 3)
+            if name == "weekly":
+                target = weekly_target(day)
+            published = max(dates, default=None)
+            latest = feed["actual_newest"]
+            publication = failure or (
+                "PUBLISHED_NOT_ACQUIRED" if published and (not latest or latest < published)
+                else "OFFICIAL_NOT_PUBLISHED" if not published or published < target.isoformat()
+                else "PUBLISHED_AND_ACQUIRED"
+            )
+            feed.update(publication_status=publication, expected_trade_date=target.isoformat(),
+                        latest_official_trade_date=published,
+                        latest_acquisition_failure=failure or failures.get(published),
+                        history_backfill_pending=len(feed["missing_source_trade_dates"]))
+            data[name] = feed
     return data
 
 
@@ -273,7 +312,7 @@ def verify_snapshot(data):
                 or feed["status"] not in ("SOURCE_VERIFIED", "SCHEDULED_FALLBACK", "UNAVAILABLE")
                 or (feed["status"] == "UNAVAILABLE") != (not history)
                 or (feed["status"] == "SOURCE_VERIFIED" and (
-                    not advertised or feed["errors"] or feed["missing_source_trade_dates"]
+                    not advertised or feed["errors"]
                     or advertised[-1] != dates[-1] or feed["last_success_at_utc"] != feed["checked_at_utc"]))):
             raise ValueError(f"Inconsistent {name} TFX history, source dates, or status")
         if feed["last_success_at_utc"] and datetime.fromisoformat(feed["last_success_at_utc"]) > checked:
@@ -297,11 +336,36 @@ def verify_snapshot(data):
 
 
 def main():
-    old = load_json(OUT) if OUT.exists() else {}
-    if old:
-        verify_snapshot(old)
-    result = collect(old)
-    verify_snapshot(result)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, default=OUT)
+    parser.add_argument("--retry", action="store_true")
+    parser.add_argument("--backfill-limit", type=int, default=20)
+    args = parser.parse_args()
+    if not 0 <= args.backfill_limit <= 260:
+        parser.error("--backfill-limit must be between 0 and 260")
+    try:
+        old = load_json(args.output) if args.output.exists() else {}
+        if old:
+            verify_snapshot(old)
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        raise SystemExit(f"SAVE_FAILED: {error}") from error
+    now = now_utc().astimezone(JST)
+    today = now.date()
+    daily = old.get("daily", {})
+    weekly = old.get("weekly", {})
+    weekly_due = (weekly.get("actual_newest") or "") < weekly_target(today).isoformat()
+    daily_checked = daily.get("checked_at_utc")
+    if (args.retry and daily_checked and
+            datetime.fromisoformat(daily_checked).astimezone(JST).date() == today and
+            daily.get("publication_status") == "PUBLISHED_AND_ACQUIRED" and not weekly_due):
+        print("Latest published TFX daily and weekly already acquired; zero source requests")
+        return
+    result = collect(old, backfill_limit=0 if args.retry else args.backfill_limit,
+                     check_weekly=weekly_due or not args.retry and now.weekday() == 1)
+    try:
+        verify_snapshot(result)
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        raise SystemExit(f"PARSE_FAILED: {error}") from error
     if __package__:
         from .position_statistics import tfx_statistics
     else:
@@ -311,25 +375,29 @@ def main():
     windows = {}
     for offset in (0, 1):
         day = now.date() - timedelta(days=offset)
-        for hour, minute in ((6, 0), (8, 30), (9, 0), (13, 30)):
+        for hour, minute in ((6, 0), (8, 30), (13, 30)):
             cutoff = datetime.combine(day, clock_time(hour, minute), tzinfo=JST)
             if cutoff <= now:
                 windows[cutoff.isoformat()] = tfx_statistics(result, cutoff)
     result["statistics"] = {"current": tfx_statistics(result, now), "windows": windows}
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=OUT.parent, delete=False) as stream:
-        staged = Path(stream.name)
-        try:
-            json.dump(result, stream, ensure_ascii=False, indent=2, allow_nan=False)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-            os.replace(staged, OUT)
-        finally:
-            staged.unlink(missing_ok=True)
+    try:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.output.parent, delete=False) as stream:
+            staged = Path(stream.name)
+            try:
+                json.dump(result, stream, ensure_ascii=False, indent=2, allow_nan=False)
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+                verify_snapshot(load_json(staged))
+                os.replace(staged, args.output)
+            finally:
+                staged.unlink(missing_ok=True)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"SAVE_FAILED: {error}") from error
     for name in SERIES:
         feed = result[name]
-        print(name, feed["status"], feed["actual_oldest"], feed["actual_newest"],
+        print(name, feed.get("publication_status"), feed["status"], feed["actual_oldest"], feed["actual_newest"],
               feed["total_records"], feed["latest"], feed["errors"])
 
 

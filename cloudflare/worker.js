@@ -1217,12 +1217,18 @@ function tfxAt(feed, name, asOf) {
   const historical = checked > asOf;
   let status = "LATEST_PUBLISHED";
   if (historical) status = "HISTORICAL_AS_OF";
+  else if (feed.publication_status === "PUBLISHED_NOT_ACQUIRED") status = "PUBLISHED_NOT_ACQUIRED";
+  else if (feed.publication_status === "OFFICIAL_NOT_PUBLISHED" && feed.expected_trade_date >= latest.trade_date
+           && reportDay - Date.parse(feed.expected_trade_date) <= 3 * dayMs) status = "AWAITING_PUBLICATION";
   else if (feed.status === "SCHEDULED_FALLBACK") status = feed.status;
-  else if (asOf - checked > 18 * 3600000) status = "COLLECTOR_LATE";
+  else if (name === "daily" && asOf - checked > 36 * 3600000 && weekdays > 1) status = "COLLECTOR_LATE";
+  else if (feed.publication_status === "PUBLISHED_AND_ACQUIRED" && !awaiting && !delayed) status = "LATEST_PUBLISHED";
   else if (delayed) status = "PUBLICATION_UNCONFIRMED";
   else if (awaiting) status = "AWAITING_PUBLICATION";
   return {status, latest, recent: history, ...(historical ? {} : {
     collector_checked_at_utc: feed.checked_at_utc, last_success_at_utc: feed.last_success_at_utc,
+    publication_status: feed.publication_status,
+    latest_official_trade_date: feed.latest_official_trade_date,
     missing_source_trade_dates: feed.missing_source_trade_dates,
   })};
 }
@@ -1234,7 +1240,7 @@ function tfxEvidence(data, asOf) {
   const day = new Date(asOf + 9 * 3600000).toISOString().slice(0, 10);
   const at = time => Object.fromEntries(["daily", "weekly"].map(name => [name, tfxAt(data[name], name, time)]));
   const report_windows = {};
-  for (const [slot, clock] of Object.entries({...REPORT_SLOTS, "09": "09:00"})) {
+  for (const [slot, clock] of Object.entries(REPORT_SLOTS)) {
     const reference = timestamp(day + " " + clock + ":00");
     if (reference <= asOf) {
       const statistics = data.statistics?.windows?.[day + "T" + clock + ":00+09:00"];
@@ -1246,19 +1252,19 @@ function tfxEvidence(data, asOf) {
     statistics: data.statistics?.current ?? {status: "UNAVAILABLE"}};
 }
 
-async function savedMarketEvidence(cutoff, profile) {
-  const files = profile === "0830" ? ["fx_intraday.json"] :
+async function savedMarketEvidence(cutoff, profile, fetchedAt) {
+  const files = profile === "0830" ? ["fx_intraday.json", "tfx_usdjpy.json"] :
     ["fx_intraday.json", "mof_securities_weekly.json", "tfx_usdjpy.json", "cftc_positions_latest.json"];
   if (!profile) files.push("fx_flow_sources.json");
   const entries = await Promise.all(files.map(async file => {
     try {
       const data = await github(file);
-      if (file === "tfx_usdjpy.json") return [file, tfxEvidence(data, Date.now())];
+      if (file === "tfx_usdjpy.json") return [file, tfxEvidence(data, Date.parse(fetchedAt))];
       if (file === "cftc_positions_latest.json") {
         if (!data.current || !data.windows || !Number.isFinite(Date.parse(data.checked_at_utc)))
           throw Error("INVALID_CFTC_SCHEMA");
         const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-        const report_windows = Object.fromEntries(Object.entries({...REPORT_SLOTS, "09": "09:00"}).map(([slot, clock]) => [
+        const report_windows = Object.fromEntries(Object.entries(REPORT_SLOTS).map(([slot, clock]) => [
           slot, data.windows[day + "T" + clock + ":00+09:00"] ?? {status: "UNAVAILABLE"},
         ]));
         return [file, {source: data.source, status: data.status, checked_at_utc: data.checked_at_utc,
@@ -1484,19 +1490,22 @@ function reportWindow(data, profile) {
     return t >= start && t < end;
   }).sort((a,b) => timestamp(a.datetime) - timestamp(b.datetime));
   const expected = (end - start) / 60000;
+  const fetched = Date.parse(data.fetched_at);
+  const pending = Math.max(0, (end - Math.max(start, Math.floor(fetched / 60000) * 60000)) / 60000);
   if (!base || bars.length !== expected ||
       bars.some((b,i) => timestamp(b.datetime) !== start + i * 60000)) {
     const observed = new Set(bars.map(b => timestamp(b.datetime)));
     const missingExamples = [];
     for (let at = start; at < end && missingExamples.length < 8; at += 60000) {
-      if (!observed.has(at)) missingExamples.push(label(at));
+      if (at + 60000 <= fetched && !observed.has(at)) missingExamples.push(label(at));
     }
     const observedHigh = bars.length ? Math.max(...bars.map(b => Number(b.high))) : null;
     const observedLow = bars.length ? Math.min(...bars.map(b => Number(b.low))) : null;
     const fixedEnd = bars.at(-1);
     const endpointsObserved = base && fixedEnd && timestamp(fixedEnd.datetime) === end - 60000;
-    return {...bounds, status: "INCOMPLETE_WINDOW", expected_bars: expected,
-      observed_bars: observed.size, missing_bars: expected - observed.size,
+    return {...bounds, status: pending ? "PENDING_WINDOW" : "INCOMPLETE_WINDOW", expected_bars: expected,
+      ...(pending ? {unconfirmed_bars: pending} : {}),
+      observed_bars: observed.size, missing_bars: Math.max(0, expected - pending - observed.size),
       missing_bar_examples_jst: missingExamples, missing_baseline_bar: !base,
       observed_high: observedHigh, observed_low: observedLow,
       observed_range_pips: bars.length ? Number(((observedHigh-observedLow)*100).toFixed(3)) : null,
@@ -1798,7 +1807,7 @@ async function handleMCP(request, env) {
             data.context_charts = await github("context_charts.json").catch(() => null);
           }
           const releaseLookup = liveEconomicReleases(releaseCutoff, args.profile);
-          const marketLookup = savedMarketEvidence(releaseCutoff, args.profile);
+          const marketLookup = savedMarketEvidence(releaseCutoff, args.profile, data.fetched_at);
           let scheduledReleases = [];
           try {
             const macro=await github("macro_brief_latest.json");

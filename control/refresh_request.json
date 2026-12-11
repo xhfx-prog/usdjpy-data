@@ -1,6 +1,7 @@
 {
-  "request_id": "verify-morning-charts-2026-12-09T06:17:13.897Z",
+  "request_id": "production-gap-reconcile-2026-12-11T05:57:27.594Z",
   "requested_by": "chatgpt",
-  "reason": "Generate production context charts and verify three reporting profiles",
-  "requested_at_utc": "2026-12-09T06:17:13.897Z"
+  "reason": "Verify and repair confirmed archive gaps against the existing Twelve Data provider",
+  "requested_at_utc": "2026-12-11T05:57:27.594Z",
+  "verify_archive_gaps": true
 }

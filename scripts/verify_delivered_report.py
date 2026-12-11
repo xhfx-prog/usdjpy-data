@@ -135,13 +135,54 @@ def verify(payload, archived, tfx, previous=None):
     }
 
 
+def status_file(data):
+    path = data / "mcp_connector_smoke_status.json"
+    state = read(path) if path.exists() else {}
+    if state.get("schema_version") != 2:
+        state = {"schema_version": 2, "legacy_connector_smoke": state}
+    windows = state.setdefault("tfx_report_windows", {})
+    for slot in SLOTS:
+        windows.setdefault(slot, {"status": "AWAITING_DELIVERY"})
+    return path, state, windows
+
+
+def write_status(path, state):
+    state["tested_at_utc"] = datetime.now(timezone.utc).isoformat()
+    path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def check_missing_deliveries(data, inbox, now):
+    path, state, windows = status_file(data)
+    day = now.date().isoformat()
+    changed = False
+    for profile, clock in SLOTS.items():
+        deadline = datetime.fromisoformat(f"{day}T{clock}:00+09:00") + timedelta(minutes=45)
+        if now < deadline or windows[profile].get("report_date_jst", "") >= day:
+            continue
+        queue = inbox / f"{day}-{profile}.json"
+        archive = data / "report_snapshots" / day / f"delivered-{profile}.json"
+        windows[profile] = {"report_date_jst": day, "status": "AUDIT_MISSING" if archive.exists() else
+                            "ARCHIVE_MISSING" if queue.exists() else "DELIVERY_RECORD_MISSING",
+                            "scheduled_at_jst": (deadline - timedelta(minutes=45)).isoformat()}
+        changed = True
+    if changed:
+        write_status(path, state)
+    print(path)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--inbox", type=Path, required=True)
-    parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--inbox", type=Path)
+    parser.add_argument("--archive", type=Path)
+    parser.add_argument("--check-missing", action="store_true")
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--check-only", action="store_true")
     args = parser.parse_args()
+    if args.check_missing:
+        check_missing_deliveries(args.data, args.inbox or Path("control/report_deliveries"), datetime.now(JST))
+        return
+    if not args.inbox or not args.archive:
+        parser.error("--inbox and --archive are required for report validation")
     payload = read(args.inbox)
     archive = read(args.archive)
     profile = archive["profile"]
@@ -151,18 +192,11 @@ def main():
     if args.check_only:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return
-    path = args.data / "mcp_connector_smoke_status.json"
-    state = read(path) if path.exists() else {}
-    if state.get("schema_version") != 2:
-        state = {"schema_version": 2, "legacy_connector_smoke": state}
-    windows = state.setdefault("tfx_report_windows", {})
-    for slot in ("06", "0830", "1330"):
-        windows.setdefault(slot, {"status": "AWAITING_DELIVERY"})
+    path, state, windows = status_file(args.data)
     history = windows[profile]
     if history.get("report_date_jst", "") <= result["report_date_jst"] and history != result:
-        state["tested_at_utc"] = datetime.now(timezone.utc).isoformat()
         windows[profile] = result
-        path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        write_status(path, state)
     print(path)
 
 

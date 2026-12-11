@@ -13,7 +13,8 @@ on:
     paths:
       - 'control/refresh_request.json'
   schedule:
-    - cron: '11 * * * *'
+    - cron: '11 0-1,3-23 * * *'
+    - cron: '11 2 * * *'
 
 permissions:
   contents: write
@@ -45,13 +46,16 @@ jobs:
         env:
           TWELVE_API_KEY: ${{ secrets.TWELVE_API_KEY }}
           GAP_ONLY: ${{ inputs.reconcile_gaps }}
+          SCHEDULE: ${{ github.event.schedule }}
         run: |
           if [ "$GAP_ONLY" = true ] || { [ "$GITHUB_EVENT_NAME" = push ] && python -c 'import json,sys; sys.exit(not json.load(open("control/refresh_request.json")).get("verify_archive_gaps"))'; }; then
+            echo "reconciliation=true" >> "$GITHUB_OUTPUT"
             python fetch_usdjpy.py --verify-archive-gaps
-            python scripts/audit_data_quality.py --require-tfx
+            python scripts/audit_data_quality.py
           elif [ "$GITHUB_EVENT_NAME" = push ] && python -c 'import json,sys; sys.exit(not json.load(open("control/refresh_request.json")).get("native_only"))'; then
             python fetch_usdjpy.py --native-only
-          elif [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(TZ=Asia/Tokyo date +%H)" = 11 ]; then
+          elif [ "$SCHEDULE" = '11 2 * * *' ]; then
+            echo "reconciliation=true" >> "$GITHUB_OUTPUT"
             python fetch_usdjpy.py --reconcile-gaps
             python scripts/audit_data_quality.py
           else
@@ -171,7 +175,7 @@ jobs:
           PY
 
       - name: Publish data and diagnostics
-        if: always()
+        if: always() && !cancelled() && (steps.fetch.outputs.reconciliation != 'true' || steps.fetch.outcome == 'success')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

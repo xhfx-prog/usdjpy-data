@@ -339,6 +339,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=OUT)
     parser.add_argument("--retry", action="store_true")
+    parser.add_argument("--verify-weekly", action="store_true")
     parser.add_argument("--backfill-limit", type=int, default=20)
     args = parser.parse_args()
     if not 0 <= args.backfill_limit <= 260:
@@ -361,7 +362,7 @@ def main():
         print("Latest published TFX daily and weekly already acquired; zero source requests")
         return
     result = collect(old, backfill_limit=0 if args.retry else args.backfill_limit,
-                     check_weekly=weekly_due or not args.retry and now.weekday() == 1)
+                     check_weekly=args.verify_weekly or weekly_due or not args.retry and now.weekday() == 1)
     try:
         verify_snapshot(result)
     except (ValueError, OSError, KeyError, TypeError) as error:

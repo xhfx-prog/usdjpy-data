@@ -53,8 +53,10 @@ jobs:
         run: |
           if [[ "$SCHEDULE" == '45 3 * * 1-6' ]]; then
             python scripts/collect_tfx.py --retry
-          else
+          elif [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             python scripts/collect_tfx.py --backfill-limit "${BACKFILL_LIMIT:-20}"
+          else
+            python scripts/collect_tfx.py --backfill-limit "${BACKFILL_LIMIT:-20}" --verify-weekly
           fi
       - name: Collect CFTC TFF futures positions
         id: cftc

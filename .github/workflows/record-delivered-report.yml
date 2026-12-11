@@ -10,6 +10,9 @@ on:
       - 'scripts/publish_report_deliveries.sh'
       - 'tests/worker_analysis_integration.test.mjs'
       - '.github/workflows/record-delivered-report.yml'
+  schedule:
+    # Daily reconciliation after 45 minutes of delivery grace.
+    - cron: '20 5 * * *'
   workflow_dispatch:
     inputs:
       delivery_key:
@@ -38,7 +41,7 @@ jobs:
   record:
     permissions:
       contents: write
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -54,3 +57,27 @@ jobs:
           EVENT_SHA: ${{ github.sha }}
           DELIVERY_KEY: ${{ inputs.delivery_key }}
         run: bash scripts/publish_report_deliveries.sh
+
+
+  check-missing:
+    if: github.event_name == 'schedule'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Flag missing delivery or archive by slot
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git reset --hard origin/main
+            python3 scripts/verify_delivered_report.py --check-missing
+            git add data/mcp_connector_smoke_status.json
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m 'Audit missing USDJPY report records'
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          exit 1

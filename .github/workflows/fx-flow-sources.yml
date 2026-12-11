@@ -1,9 +1,5 @@
 name: FX public flow sources
 on:
-  push:
-    paths:
-      - 'scripts/collect_fx_flow_sources.py'
-      - '.github/workflows/fx-flow-sources.yml'
   workflow_dispatch:
 permissions:
   contents: write

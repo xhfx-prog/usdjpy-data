@@ -1,0 +1,66 @@
+{
+  "delivery": {
+    "profile": "0830",
+    "snapshot_id": "85ff91803e9ed49138236a6b0b8132262ee68e554203a86f21f7c5283408905d",
+    "adopted_bar": "2026-12-12 06:59:00",
+    "fetched_at": "2026-12-12T23:32:09.350Z",
+    "close": 161.38838,
+    "report_window": {
+      "start_jst": "2026-12-13 06:00:00",
+      "end_jst": "2026-12-13 08:30:00",
+      "baseline_slot": "06",
+      "adopted_bar": "2026-12-12 06:59:00",
+      "status": "WEEKLY_CLOSED"
+    },
+    "prior_report_comparison": {
+      "status": "PRIOR_REPORT_UNAVAILABLE",
+      "path": "report_snapshots/2026-12-13/delivered-06.json",
+      "error": "GitHub HTTP 404: control/report_deliveries/2026-12-13-06.json",
+      "archive_error": "GitHub HTTP 404: report_snapshots/2026-12-13/delivered-06.json"
+    },
+    "audit": {
+      "data_quality": {
+        "usable_for_current_trading": false,
+        "last_confirmed_1min_start_jst": "2026-12-12 06:59:00",
+        "last_close": 161.38838,
+        "market_session_status": "WEEKLY_CLOSED",
+        "age_minutes": 1533.1762,
+        "source_fetched_at_utc": "2026-12-12T23:32:09.350Z"
+      },
+      "required_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "5min",
+        "1min"
+      ],
+      "observed_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "1min",
+        "5min"
+      ],
+      "twelve_data_requests": 4,
+      "python_snapshot_lag_in_candles": 0,
+      "python_recomputed": true,
+      "python_analysis_status": "COMPLETE",
+      "python_evaluations": 1,
+      "python_history_profile": "LIVE_BOUNDED",
+      "native_candle_sources": {
+        "5min": "TWELVE_DATA_NATIVE",
+        "15min": "TWELVE_DATA_NATIVE",
+        "4h": "TWELVE_DATA_NATIVE_WITH_HISTORICAL_1H_BACKFILL"
+      },
+      "python_native_frames_used": [
+        "15min",
+        "4h",
+        "5min"
+      ],
+      "python_computed_at_utc": "2026-12-12T23:32:10+00:00"
+    }
+  },
+  "displayed_bands": [],
+  "report_body": "# ドル円 東京・アジア市場｜12月13日 08:30 JST\n\n**週末休場。最終確定1分足は12月12日06:59開始、終値161.39円。**\n\n**06:00版との比較** — 本日06:00版の配信・監査記録は参照できず、実採用足同士の差は算出不能。06:00〜08:30の固定窓は休場のため、高値・安値・値幅は該当なしです。\n\n### チャート\n\n- **日足・過去1年** — 152.05〜163.98円。9月の下落後に回復し、年央高値を下回る位置です。\n- **4時間足・過去4か月** — 保存画像では9月の152.91円から161円台まで回復しています。\n- **1時間足・過去6週間** — 157円台から161円台へ水準を切り上げ、確定足ベースの高値は161.75円。\n- **1時間足・過去48時間** — 実測範囲は160.75〜161.75円。保存画像の後を確定足で補うと、最終1時間足終値は161.39円です。\n- **5分足** — 幅10.0 pips以上のレンジやチャネルの上下線は未確認。休場前の最終確定5分足ベースのEMA20は161.39円です。\n\n### 市場材料\n\n日銀の次回金融政策決定会合は12月17〜18日です。 genui{\"citation\":{\"ref\":\"turn192513006search0\"}}\n\n12月11日観測の米国債は2年4.74%・10年4.88%（前日比−4 bp・−5 bp）。日本国債の保存値は12月10日観測で2年1.823%・10年2.681%。S&P 500現物は12月11日終値7,066.17（前日比+19.60）。12月12日06:55開始の保存5分足ではWTI先物76.95ドル、日経225ドル建て先物58,670でした。[米財務省](https://home.treasury.gov/resource-center/data-chart-center/interest-rates) · [財務省](https://www.mof.go.jp/jgbs/reference/interest_rate/jgbcm.csv) · [S&P 500](https://fred.stlouisfed.org/series/SP500) · [先物の保存値](https://github.com/xhfx-prog/usdjpy-data/blob/main/data/fx_intraday.json)\n\nTFX日次 2026-12-10 取引数量 11,355枚 建玉残高 359,698枚  \nTFX週次 2026-12-01 売り 358,667枚 買い 122,772枚\n\n**計算・照合** — MCP 1回、外部価格要求4件（時間足別件数は応答に記載なし）。Python 1回（`LIVE_BOUNDED`、採用足との差0本）。5分・15分足は直接取得データ、4時間足は直接取得データと旧1時間足による補完履歴を使用。実行開始時刻は未確認です。",
+  "execution_started_at": null
+}

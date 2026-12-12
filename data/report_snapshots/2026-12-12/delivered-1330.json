@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "report_date_jst": "2026-12-12",
+  "profile": "1330",
+  "snapshot_id": "7a3256ae4985c1588729ff6a1d88ee404e28e56adaffe9d3b5deead522e73718",
+  "adopted_bar": "2026-12-12 06:59:00",
+  "close": 161.38838,
+  "displayed_bands": [],
+  "report_window": {
+    "start_jst": "2026-12-12 08:30:00",
+    "end_jst": "2026-12-12 13:30:00",
+    "baseline_slot": "0830",
+    "adopted_bar": "2026-12-12 06:59:00",
+    "status": "WEEKLY_CLOSED"
+  },
+  "audit": {
+    "data_quality": {
+      "market_session_status": "WEEKLY_CLOSED",
+      "usable_for_current_trading": false,
+      "last_confirmed_1min_start_jst": "2026-12-12 06:59:00",
+      "last_close": 161.38838
+    },
+    "required_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "15min",
+      "5min",
+      "1min"
+    ],
+    "observed_frames": [],
+    "twelve_data_requests": 1,
+    "python_snapshot_lag_in_candles": null,
+    "python_recomputed": false,
+    "python_analysis_status": "NOT_RUN_BY_DESIGN",
+    "python_evaluations": 0,
+    "python_history_profile": null,
+    "native_candle_sources": {},
+    "python_native_frames_used": [],
+    "python_computed_at_utc": null
+  },
+  "prior_report_comparison": {
+    "prior_snapshot_id": "9a9558dc4e5fe660eef3f1864f7d7070869f9ef6fae00762f02b524c7bff123f",
+    "prior_source": "ARCHIVE",
+    "base_bar": "2026-12-12 06:59:00",
+    "end_bar": "2026-12-12 06:59:00",
+    "start_close": 161.38838,
+    "end_close": 161.38838,
+    "change_pips": 0,
+    "status": "NO_NEW_CONFIRMED_BARS"
+  },
+  "report_body": "# ドル円 東京・アジア市場｜12月12日 13:30版\n\n**週末休場。最終確定1分足は06:59開始、終値161.39円。** 朝の監査記録と同じ足で、実採用足同士の差は **0.0 pips**。新しい確定足がなく、08:30〜13:30の固定窓の高値・安値・値幅はありません。\n\n- **観測価格帯A** — 該当なし。08:30以降の確定5分足がありません。\n- **観測価格帯B** — 該当なし。12月11日16:50〜12日06:55の確定5分足が観測範囲ですが、評価対象の帯はなく、反応値幅の中央値は該当なしです。朝の配信に掲載帯はなく、接触・反発・突破の比較は対象なしです。\n\n**市場材料** — 取得した日程では欧州序盤の重要イベントは確認できませんでした。次回の日銀金融政策決定会合は12月17〜18日です。 genui{\"citation\":{\"ref\":\"turn768035488search0\"}}\n\nTFX日次 2026-12-10 取引数量 11,355枚 建玉残高 359,698枚  \nTFX週次 2026-12-01 売り 358,667枚 買い 122,772枚\n\n**計算・照合** — 外部価格要求は1分足1件。Pythonは仕様どおり0回で、履歴プロファイルと基準足からの遅延は該当なし。過去の実現値幅の集計値は今回の応答にありませんでした。",
+  "fetched_at": "2026-12-12T04:27:53.357Z",
+  "execution_started_at": null
+}

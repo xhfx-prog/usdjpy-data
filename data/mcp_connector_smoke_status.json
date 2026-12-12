@@ -183,8 +183,59 @@
       "body_evidence": "ARCHIVED_REPORT_TEXT"
     },
     "1330": {
-      "status": "AWAITING_DELIVERY"
+      "report_date_jst": "2026-12-12",
+      "scheduled_at_jst": "2026-12-12T13:30:00+09:00",
+      "execution_started_at_jst": null,
+      "execution_offset_seconds": null,
+      "fetched_at_jst": "2026-12-12T13:27:53.357000+09:00",
+      "adopted_bar_jst": "2026-12-12T06:59:00+09:00",
+      "candle_lag_seconds": 23273.357,
+      "snapshot_id": "7a3256ae4985c1588729ff6a1d88ee404e28e56adaffe9d3b5deead522e73718",
+      "observation_status": "WEEKLY_CLOSED",
+      "checks": {
+        "profile": "PASS",
+        "archive": "PASS",
+        "execution_time": "FAIL",
+        "adopted_bar": "PASS",
+        "freshness": "PASS",
+        "observation_window": "WEEKLY_CLOSED",
+        "prior_report": "PASS",
+        "prior_bands": "NO_NEW_CONFIRMED_BARS",
+        "prior_window": "PASS",
+        "displayed_bands": "PASS",
+        "required_body_items": "FAIL",
+        "tfx_daily": "PASS",
+        "tfx_weekly": "PASS"
+      },
+      "status": "FAIL",
+      "tfx": {
+        "daily": {
+          "expected": [
+            "2026-12-10",
+            11355,
+            359698
+          ],
+          "body": [
+            "2026-12-10",
+            11355,
+            359698
+          ]
+        },
+        "weekly": {
+          "expected": [
+            "2026-12-01",
+            358667,
+            122772
+          ],
+          "body": [
+            "2026-12-01",
+            358667,
+            122772
+          ]
+        }
+      },
+      "body_evidence": "ARCHIVED_REPORT_TEXT"
     }
   },
-  "tested_at_utc": "2026-12-11T23:35:16.824281+00:00"
+  "tested_at_utc": "2026-12-12T04:28:32.775898+00:00"
 }

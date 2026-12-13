@@ -183,19 +183,19 @@
       "body_evidence": "ARCHIVED_REPORT_TEXT"
     },
     "1330": {
-      "report_date_jst": "2026-12-12",
-      "scheduled_at_jst": "2026-12-12T13:30:00+09:00",
-      "execution_started_at_jst": null,
-      "execution_offset_seconds": null,
-      "fetched_at_jst": "2026-12-12T13:27:53.357000+09:00",
+      "report_date_jst": "2026-12-13",
+      "scheduled_at_jst": "2026-12-13T13:30:00+09:00",
+      "execution_started_at_jst": "2026-12-13T13:34:32.539000+09:00",
+      "execution_offset_seconds": 272.539,
+      "fetched_at_jst": "2026-12-13T13:34:40.733000+09:00",
       "adopted_bar_jst": "2026-12-12T06:59:00+09:00",
-      "candle_lag_seconds": 23273.357,
-      "snapshot_id": "7a3256ae4985c1588729ff6a1d88ee404e28e56adaffe9d3b5deead522e73718",
+      "candle_lag_seconds": 110080.733,
+      "snapshot_id": "566bb7bfbdfc67b30ff44f5cecee02dc42cc3e0899bf98c4c5d72b0d1f87fc90",
       "observation_status": "WEEKLY_CLOSED",
       "checks": {
         "profile": "PASS",
         "archive": "PASS",
-        "execution_time": "FAIL",
+        "execution_time": "PASS",
         "adopted_bar": "PASS",
         "freshness": "PASS",
         "observation_window": "WEEKLY_CLOSED",
@@ -237,5 +237,5 @@
       "body_evidence": "ARCHIVED_REPORT_TEXT"
     }
   },
-  "tested_at_utc": "2026-12-12T23:33:04.938491+00:00"
+  "tested_at_utc": "2026-12-13T04:35:14.034637+00:00"
 }

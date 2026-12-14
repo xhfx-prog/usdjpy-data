@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "report_date_jst": "2026-12-15",
+  "profile": "0830",
+  "snapshot_id": "9f8ab4a43c601876bc13e1ddc8caaed3dba9765415145f5d33fce075cb0abdad",
+  "adopted_bar": "2026-12-15 08:33:00",
+  "close": 161.8136,
+  "displayed_bands": [],
+  "report_window": {
+    "start_jst": "2026-12-15 06:00:00",
+    "end_jst": "2026-12-15 08:30:00",
+    "baseline_slot": "06",
+    "adopted_bar": "2026-12-15 08:33:00",
+    "status": "COMPLETE",
+    "bars": 150,
+    "base_bar": "2026-12-15 05:59:00",
+    "end_bar": "2026-12-15 08:29:00",
+    "start_close": 161.77733,
+    "end_close": 161.82273,
+    "change_pips": 4.54,
+    "high": 161.8687,
+    "high_at": "2026-12-15 08:24:00",
+    "low": 161.71886,
+    "low_at": "2026-12-15 07:05:00",
+    "range_pips": 14.984
+  },
+  "audit": {
+    "data_quality": {
+      "usable_for_current_trading": true,
+      "last_confirmed_1min_start_jst": "2026-12-15 08:33:00",
+      "last_close": 161.8136,
+      "market_session_status": "OPEN",
+      "age_minutes": 1.49308,
+      "source_fetched_at_utc": "2026-12-14T23:34:28.019Z"
+    },
+    "required_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "5min",
+      "1min"
+    ],
+    "observed_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "1min",
+      "5min"
+    ],
+    "twelve_data_requests": 4,
+    "python_snapshot_lag_in_candles": 0,
+    "python_recomputed": true,
+    "python_analysis_status": "COMPLETE",
+    "python_evaluations": 1,
+    "python_history_profile": "LIVE_BOUNDED",
+    "native_candle_sources": {
+      "5min": "TWELVE_DATA_NATIVE",
+      "15min": "TWELVE_DATA_NATIVE",
+      "4h": "TWELVE_DATA_NATIVE_WITH_HISTORICAL_1H_BACKFILL"
+    },
+    "python_native_frames_used": [
+      "15min",
+      "4h",
+      "5min"
+    ],
+    "python_computed_at_utc": "2026-12-14T23:34:29+00:00"
+  },
+  "prior_report_comparison": {
+    "status": "PRIOR_REPORT_UNAVAILABLE",
+    "path": "report_snapshots/2026-12-15/delivered-06.json",
+    "error": "GitHub HTTP 404: control/report_deliveries/2026-12-15-06.json",
+    "archive_error": "GitHub HTTP 404: report_snapshots/2026-12-15/delivered-06.json"
+  },
+  "report_body": "# USD/JPY 東京・アジア市場｜2026年12月15日（火）08:30版\n\n**161.81円**（08:33 JST開始の確定1分足）。\n\n- **06:00〜08:30 JSTの実測**　+4.5 pips、高値161.87円、安値161.72円、値幅15.0 pips。\n- **06:00版の実採用足との比較**　未確認。配信記録とアーカイブがともに参照できず、比較機能に欠損があります。\n\n## テクニカル\n\n- **日足・過去1年**　152.05〜163.98円。7月高値から急落し、9月に153円近辺をつけた後、161円台まで回復。\n- **4時間足・過去4か月**　9月の152.91円から上昇。10月の157〜159円近辺のもみ合いを経て、12月14日に161.99円まで上昇。\n- **1時間足・過去6週間**　11月下旬の158円台から水準を切り上げ、161.99円をつけた後、直近の確定1時間足は161.78円。\n- **1時間足・過去48時間**　昨日日中の161.40円前後のもみ合いから欧州時間に上昇し、161.99円で反落。その後の確定足では161.72円まで押し、161.78円で引けています。\n- **5分足**　10.0 pips以上のレンジや明確なチャネルの上下線は確認できず。**EMA20は161.80円**。\n\n日足・4時間足・1時間足のチャート画像4枚を確認し、保存版の1時間足は最新の確定足の数値で補いました。\n\n## 日本の材料と横断市場\n\n- **08:50 JSTに日銀短観の調査全容を公表予定。** 大企業の業況判断DIは昨日公表済みで、製造業+27、非製造業+36。今朝は業種別の景況感や企業の計画が確認できます。 genui{\"citation\":{\"ref\":\"turn766602416search0\"}}\n- **12月14日の米市場**　S&P 500は6,984.58（−81.59）、米10年債利回りは4.851%（−4.3 bp）、WTI先物は77.52ドル（+0.32ドル）。 genui{\"citation\":{\"ref\":\"turn573046673search0\"}}\n- **日本側**　国債利回りの保存値は12月11日の2年1.796%、10年2.586%。日経225先物の今朝の更新値と、日米金利差の同時点の変化は未確認。 [財務省](https://www.mof.go.jp/jgbs/reference/interest_rate/index.htm)\n\nTFX日次 2026-12-11 取引数量 11,422枚 建玉残高 359,765枚\nTFX週次 2026-12-01 売り 358,667枚 買い 122,772枚\n\n**監査**　開始08:34:14 JST、取得08:34:28 JST。MCP 1回、価格API 4回（1分・5分・15分・4時間）、Python 1回（`LIVE_BOUNDED`、採用足とのずれ0本）。予定基準足08:29より4分後の08:33を採用。5分・15分は直接取得足、4時間は直接取得足と1時間足由来の補完履歴を使用。各セクションのプロファイル・ID・採用足は一致。",
+  "fetched_at": "2026-12-14T23:34:28.019Z",
+  "execution_started_at": "2026-12-14T23:34:14.886Z"
+}

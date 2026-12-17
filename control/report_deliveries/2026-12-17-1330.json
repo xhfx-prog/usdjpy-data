@@ -1,0 +1,88 @@
+{
+  "delivery": {
+    "profile": "1330",
+    "snapshot_id": "3fb3f49bd58a5c8a52c8f26940c9505a1477df980b7d18ce1f12139c44228c47",
+    "adopted_bar": "2026-12-17 13:27:00",
+    "fetched_at": "2026-12-17T04:28:54.028Z",
+    "close": 162.147,
+    "report_window": {
+      "start_jst": "2026-12-17 08:30:00",
+      "end_jst": "2026-12-17 13:30:00",
+      "baseline_slot": "0830",
+      "adopted_bar": "2026-12-17 13:27:00",
+      "status": "PENDING_WINDOW",
+      "expected_bars": 300,
+      "unconfirmed_bars": 2,
+      "observed_bars": 298,
+      "missing_bars": 0,
+      "missing_bar_examples_jst": [],
+      "missing_baseline_bar": false,
+      "observed_high": 162.18339,
+      "observed_low": 162.0263,
+      "observed_range_pips": 15.709,
+      "observed_first_bar": "2026-12-17 08:30:00",
+      "observed_last_bar": "2026-12-17 13:27:00"
+    },
+    "prior_report_comparison": {
+      "prior_snapshot_id": "9efec1debcdf9fcda2c1d78df07222cc9a50bfd36211b5064cd4031f8d2125c9",
+      "prior_source": "ARCHIVE",
+      "base_bar": "2026-12-17 08:28:00",
+      "end_bar": "2026-12-17 13:27:00",
+      "start_close": 162.14743,
+      "end_close": 162.147,
+      "change_pips": -0.043,
+      "status": "COMPLETE",
+      "bars": 299,
+      "expected_open_bars": 299,
+      "observed_high": 162.18339,
+      "observed_low": 162.0263,
+      "observed_range_pips": 15.709,
+      "prior_band_observations": []
+    },
+    "audit": {
+      "data_quality": {
+        "market_session_status": "OPEN",
+        "usable_for_current_trading": true,
+        "last_confirmed_1min_start_jst": "2026-12-17 13:27:00",
+        "last_close": 162.147
+      },
+      "required_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "15min",
+        "5min",
+        "1min"
+      ],
+      "observed_frames": [],
+      "twelve_data_requests": 1,
+      "python_snapshot_lag_in_candles": null,
+      "python_recomputed": false,
+      "python_analysis_status": "NOT_RUN_BY_DESIGN",
+      "python_evaluations": 0,
+      "python_history_profile": null,
+      "native_candle_sources": {},
+      "python_native_frames_used": [],
+      "python_computed_at_utc": null
+    }
+  },
+  "displayed_bands": [
+    {
+      "side": "support",
+      "low": 162.0213,
+      "high": 162.04852
+    },
+    {
+      "side": "support",
+      "low": 162.09218,
+      "high": 162.11039
+    },
+    {
+      "side": "resistance",
+      "low": 162.15120000000002,
+      "high": 162.18839
+    }
+  ],
+  "report_body": "# USD/JPY 東京・アジア市場｜2026年12月17日（木）13:30版\n\n**162.15円**（13:27 JST開始の確定1分足）。午前に162.03円まで下げた後、朝とほぼ同じ水準に戻りました。\n\n- **固定窓の途中経過（08:30〜13:28 JST）**　高値162.18円、安値162.03円、値幅15.7 pips。取得時点で13:28・13:29開始足は未確定。確定済み区間に欠損はなく、固定窓の始終差は未取得。\n- **朝の実採用足08:28 → 午後の実採用足13:27**　−0.0 pips（丸め前は小幅安）、高値162.18円、安値162.03円、値幅15.7 pips。08:30版のアーカイブを参照。\n\n## 午後の観測価格帯\n\n朝版の掲載帯はなく、継続・除外の対象はありません。\n\n- **観測価格帯A｜該当あり。** 支持 **162.02〜162.05円**は午前の5分足で局所安値が4回集中し、11:05開始足の162.04円から11:45開始足の162.14円まで反発。支持 **162.09〜162.11円**は局所安値が3回集中し、12:15開始足の162.11円から12:55開始足の162.18円まで上昇しました。抵抗 **162.15〜162.19円**は08:40・09:15・12:55開始の5分足で高値が集中。役割転換は未確認です。\n- **観測価格帯B｜該当なし。** 12月16日23:20〜17日08:25 JSTの確定5分足110本を検証。件数と反応値幅の基準を満たした帯がなく、該当帯の反応中央値はありません。\n\n## 市場材料\n\n- 日銀会合の初日。共同通信は、米利上げ観測と円買い介入への警戒が併存したと報道。午前のドル円は15.7 pipsの範囲に収まりました。 genui{\"citation\":{\"ref\":\"turn412945484search0\"}}\n- 12月16日の日次データはS&P 500が6,974.08、米国債利回りが2年4.71%・10年4.90%、日本国債が2年1.822%・10年2.614%。WTI現物の保存値は12月15日の77.73ドル。午前の日経225先物と、各市場の同時点の変化は未確認です。 [FRED](https://fred.stlouisfed.org/series/SP500)・[米財務省](https://home.treasury.gov/resource-center/data-chart-center/interest-rates)・[財務省](https://www.mof.go.jp/jgbs/reference/interest_rate/index.htm)\n- 欧州時間は**21:00 JSTに英中銀、22:15 JSTにECB**の政策金利発表を予定。 genui{\"citation\":{\"ref\":\"turn354185472search1\"}}\n\nTFX日次 2026-12-15 取引数量 8,418枚 建玉残高 360,636枚\nTFX週次 2026-12-08 売り 357,610枚 買い 124,152枚\n\n**監査**　開始13:28:43 JST、取得13:28:54 JST。MCP 1回、価格API 1回（1分足のみ。5分・15分・4時間足の追加要求0回）。Python 0回は仕様どおり（`NOT_RUN_BY_DESIGN`、`python_history_profile=null`）。予定基準足13:29の確定前に13:27を採用。各セクションのプロファイル・ID・採用足は一致。",
+  "execution_started_at": "2026-12-17T04:28:43.516Z"
+}

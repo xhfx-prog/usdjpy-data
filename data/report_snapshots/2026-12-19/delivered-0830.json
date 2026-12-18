@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "report_date_jst": "2026-12-19",
+  "profile": "0830",
+  "snapshot_id": "ef93fe9e23987f5583290c211315c369b039a5e13215479d0250446a457d290f",
+  "adopted_bar": "2026-12-19 06:59:00",
+  "close": 161.78466,
+  "displayed_bands": [],
+  "report_window": {
+    "start_jst": "2026-12-19 06:00:00",
+    "end_jst": "2026-12-19 08:30:00",
+    "baseline_slot": "06",
+    "adopted_bar": "2026-12-19 06:59:00",
+    "status": "WEEKLY_CLOSED"
+  },
+  "audit": {
+    "data_quality": {
+      "usable_for_current_trading": false,
+      "last_confirmed_1min_start_jst": "2026-12-19 06:59:00",
+      "last_close": 161.78466,
+      "market_session_status": "WEEKLY_CLOSED",
+      "age_minutes": 87.88572,
+      "source_fetched_at_utc": "2026-12-18T23:26:52.158Z"
+    },
+    "required_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "5min",
+      "1min"
+    ],
+    "observed_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "1min",
+      "5min"
+    ],
+    "twelve_data_requests": 3,
+    "python_snapshot_lag_in_candles": 0,
+    "python_recomputed": true,
+    "python_analysis_status": "COMPLETE",
+    "python_evaluations": 1,
+    "python_history_profile": "LIVE_BOUNDED",
+    "native_candle_sources": {
+      "5min": "TWELVE_DATA_NATIVE",
+      "15min": "TWELVE_DATA_NATIVE",
+      "4h": "TWELVE_DATA_NATIVE_WITH_HISTORICAL_1H_BACKFILL"
+    },
+    "python_native_frames_used": [
+      "15min",
+      "4h",
+      "5min"
+    ],
+    "python_computed_at_utc": "2026-12-18T23:26:53+00:00"
+  },
+  "prior_report_comparison": {
+    "status": "PRIOR_REPORT_UNAVAILABLE",
+    "path": "report_snapshots/2026-12-19/delivered-06.json",
+    "error": "GitHub HTTP 404: control/report_deliveries/2026-12-19-06.json",
+    "archive_error": "GitHub HTTP 404: report_snapshots/2026-12-19/delivered-06.json"
+  },
+  "report_body": "# USD/JPY｜2026年12月19日（土）08:30版\n\n**週末休場。最終確定値は161.78円**（06:59 JST開始の1分足）。06:00〜08:30の固定窓は休場扱いで、高安・値幅は未集計。06:00版の実採用足との比較は、配信記録とアーカイブがともに参照できず未確認です。\n\n## テクニカル\n\n- **日足・過去1年**　152.05〜163.98円。9月の153円近辺から12月に162円台まで回復。\n- **4時間足・過去4か月**　152.91円から162.27円へ上昇し、直近は161円台へ反落。\n- **1時間足・過去6週間**　157円台後半から162.27円まで上昇。最終確定1時間足の終値は161.78円。\n- **1時間足・過去48時間**　18日15時台に160.79円まで下落後、161円台後半へ戻しました。チャート4枚を確認し、1時間足の保存画像以降は確定足で補足しました。\n- **5分足**　休場前のEMA20は161.78円。10.0 pips以上の有効なレンジやチャネルの上下線は確認できませんでした。\n\n## 材料と横断市場\n\n- 日銀は18日に政策金利1.50%への引き上げを決定し、21日から適用。18日のNY時間にはドル円が161.45円から161.77円へ上昇し、東京午後の下げを一部戻しました。 [日銀決定文](https://www.boj.or.jp/mopo/mpmdeci/mpr_2026/k261218a.pdf) genui{\"citation\":{\"ref\":\"turn608685864search1\"}}\n- 日次金利は米国18日が2年4.81%・10年4.98%、日本17日が2年1.865%・10年2.701%。保存されたS&P 500現物は17日の7,196.60、WTI現物は15日の77.73ドル。日本株先物を含む同時点比較は未確認です。 [米財務省](https://home.treasury.gov/resource-center/data-chart-center/interest-rates)・[財務省](https://www.mof.go.jp/jgbs/reference/interest_rate/index.htm)\n\nTFX日次 2026-12-17 取引数量 14,295枚 建玉残高 359,707枚\nTFX週次 2026-12-08 売り 357,610枚 買い 124,152枚\n\n**監査**　開始08:26:40 JST、取得08:26:52 JST。MCP 1回、価格API計3回（時間足別の追加要求回数は未確認）、Python 1回（`LIVE_BOUNDED`、採用足とのずれ0本）。5分・15分は直接取得足、4時間は直接取得足と1時間足由来の補完履歴を使用。週末休場のため08:29基準足はなく、06:59を採用。セクション間のプロファイル・ID・採用足は一致。",
+  "fetched_at": "2026-12-18T23:26:52.158Z",
+  "execution_started_at": "2026-12-18T23:26:40.221Z"
+}

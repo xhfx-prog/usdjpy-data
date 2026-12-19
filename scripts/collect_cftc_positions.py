@@ -46,9 +46,16 @@ def summary(rows, as_of):
             eligible[row["date"]] = row
     if not eligible:
         return {"status": "NOT_OBSERVED_AS_OF"}
+    # Multiple official observation dates can fall in one calendar week.
+    # Keep raw history and select the latest available date per week as of cutoff.
+    weekly = {}
+    for day, row in sorted(eligible.items()):
+        observed_day = datetime.fromisoformat(day).date()
+        monday = observed_day - timedelta(days=observed_day.weekday())
+        weekly[monday] = row
     latest = eligible[max(eligible)]
     return {"latest": latest, "groups": {
-        group: weekly_statistics([row["groups"][group] for row in eligible.values()])
+        group: weekly_statistics([row["groups"][group] for row in weekly.values()])
         for group in GROUPS}}
 
 

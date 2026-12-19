@@ -1631,8 +1631,8 @@
   },
   "daily": {
     "status": "SOURCE_VERIFIED",
-    "checked_at_utc": "2026-12-19T06:09:19.726964+00:00",
-    "last_success_at_utc": "2026-12-19T06:09:19.726964+00:00",
+    "checked_at_utc": "2026-12-19T07:12:09.247665+00:00",
+    "last_success_at_utc": "2026-12-19T07:12:09.247665+00:00",
     "source_trade_dates": [
       "2025-12-10",
       "2025-12-11",

@@ -1,0 +1,94 @@
+{
+  "delivery": {
+    "profile": "1330",
+    "snapshot_id": "b1acefcfb803bba04b08dde3ba8adfc8365d5da822d371f3215578074730b83f",
+    "adopted_bar": "2026-12-21 13:28:00",
+    "fetched_at": "2026-12-21T04:30:09.258Z",
+    "close": 161.75279,
+    "report_window": {
+      "start_jst": "2026-12-21 08:30:00",
+      "end_jst": "2026-12-21 13:30:00",
+      "baseline_slot": "0830",
+      "adopted_bar": "2026-12-21 13:28:00",
+      "status": "INCOMPLETE_WINDOW",
+      "expected_bars": 300,
+      "observed_bars": 299,
+      "missing_bars": 1,
+      "missing_bar_examples_jst": [
+        "2026-12-21 13:29:00"
+      ],
+      "missing_baseline_bar": false,
+      "observed_high": 161.83386,
+      "observed_low": 161.57341,
+      "observed_range_pips": 26.045,
+      "observed_first_bar": "2026-12-21 08:30:00",
+      "observed_last_bar": "2026-12-21 13:28:00"
+    },
+    "prior_report_comparison": {
+      "prior_snapshot_id": "dc7b319606be2d09f0a83b9fb4cd12371bf4954e08345f9f4ee6608b9d72b518",
+      "prior_source": "ARCHIVE",
+      "base_bar": "2026-12-21 08:29:00",
+      "end_bar": "2026-12-21 13:28:00",
+      "start_close": 161.7665,
+      "end_close": 161.75279,
+      "change_pips": -1.371,
+      "status": "COMPLETE",
+      "bars": 299,
+      "expected_open_bars": 299,
+      "observed_high": 161.83386,
+      "observed_low": 161.57341,
+      "observed_range_pips": 26.045,
+      "prior_band_observations": []
+    },
+    "audit": {
+      "data_quality": {
+        "market_session_status": "OPEN",
+        "usable_for_current_trading": true,
+        "last_confirmed_1min_start_jst": "2026-12-21 13:28:00",
+        "last_close": 161.75279
+      },
+      "required_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "15min",
+        "5min",
+        "1min"
+      ],
+      "observed_frames": [],
+      "twelve_data_requests": 1,
+      "python_snapshot_lag_in_candles": null,
+      "python_recomputed": false,
+      "python_analysis_status": "NOT_RUN_BY_DESIGN",
+      "python_evaluations": 0,
+      "python_history_profile": null,
+      "native_candle_sources": {},
+      "python_native_frames_used": [],
+      "python_computed_at_utc": null
+    }
+  },
+  "displayed_bands": [
+    {
+      "side": "support",
+      "low": 161.60319,
+      "high": 161.62762999999998
+    },
+    {
+      "side": "support",
+      "low": 161.68331,
+      "high": 161.69957
+    },
+    {
+      "side": "support",
+      "low": 161.71556,
+      "high": 161.73444
+    },
+    {
+      "side": "resistance",
+      "low": 161.78301000000002,
+      "high": 161.80898
+    }
+  ],
+  "report_body": "## ドル円 12月21日（月）13:30 JST\n\n**161.75円**（13:28開始の確定1分足終値）。08:30版の採用足から **−1.4 pips**。午前は161.57円まで下げた後、161.75円まで戻した。\n\n### 午前の実測・午後の観測帯\n\n- **08:30〜13:29 JSTの実測**　高値 **161.83円**、安値 **161.57円**、値幅 **26.0 pips**。固定窓の最後の1分足（13:29開始）は取得時に未取得。\n- **朝の帯**　08:30版の記録を参照。掲載帯は0件で、接触・反発・突破、午後に残す帯・外す帯は該当なし。\n- **観測価格帯A**　午前の確定5分足から新たに、支持 **161.60〜161.63円**（09:30・10:35・10:55の局所安値）、**161.68〜161.70円**（08:50・11:30）、**161.72〜161.73円**（12:35・13:05）。抵抗 **161.78〜161.81円**（12:25・12:45の局所高値）。\n- **観測価格帯B**　支持 **161.60〜161.63円**。過去反応の集計範囲は12月18日22:25〜21日08:25 JST。60分以内の反応3件、値幅中央値 **9.1 pips**。個別の過去反応時刻は未確認。\n\n### 材料・横断市場\n\n中国の12月LPRは1年 **3.00%**、5年 **3.50%**で、前回・市場予想どおり据え置き。ドル円を動かしたと確認できる発表直後の反応は未確認。欧州序盤の重要イベントは取得した資料で確認できず。genui{\"citation\":{\"ref\":\"turn749318509news24\"}}\n\n11:10 JST開始の保存済み5分足は、WTI先物80ドル台の **81.37ドル**、S&P 500先物 **7,373.25**、日経225ドル建て先物 **61,420**。 [WTI](https://finance.yahoo.com/quote/CL%3DF/)・[S&P 500](https://finance.yahoo.com/quote/ES%3DF/)・[日経225](https://finance.yahoo.com/quote/NKD%3DF/)\n\nTFX日次 2026-12-18 取引数量 14,784枚 建玉残高 358,530枚\nTFX週次 2026-12-08 売り 357,610枚 買い 124,152枚\n\n[TFX日次原票](https://www.tfx.co.jp/kawase/document/PRT-010-CSV-003-20261218.CSV)・[TFX週次原票](https://www.click365.jp/resorces/doc/weekly_sellbuy.xls)\n\n### 監査\n\n実行開始13:29:30 JST、取得13:30:09 JST。採用足は13:29に確定し、13:30の基準より1分前。全11セクションで回・スナップショットID・採用足が一致。MCP 1回、外部価格要求1回（1分足）。Python 0回は仕様どおり（`NOT_RUN_BY_DESIGN`、履歴プロファイルは `null`）。朝のアーカイブ参照と採用足同士の比較は完了。固定窓には未取得の1分足が残る。",
+  "execution_started_at": "2026-12-21T13:29:30+09:00"
+}

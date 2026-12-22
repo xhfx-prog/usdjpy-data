@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "report_date_jst": "2026-12-23",
+  "profile": "0830",
+  "snapshot_id": "665b0f160f162f37f108d3666704462e58626cb891d97e9a10f3af173a59a29d",
+  "adopted_bar": "2026-12-23 08:32:00",
+  "close": 161.64094,
+  "displayed_bands": [],
+  "report_window": {
+    "start_jst": "2026-12-23 06:00:00",
+    "end_jst": "2026-12-23 08:30:00",
+    "baseline_slot": "06",
+    "adopted_bar": "2026-12-23 08:32:00",
+    "status": "COMPLETE",
+    "bars": 150,
+    "base_bar": "2026-12-23 05:59:00",
+    "end_bar": "2026-12-23 08:29:00",
+    "start_close": 161.67972,
+    "end_close": 161.63091,
+    "change_pips": -4.881,
+    "high": 161.70059,
+    "high_at": "2026-12-23 06:47:00",
+    "low": 161.60562,
+    "low_at": "2026-12-23 08:10:00",
+    "range_pips": 9.497
+  },
+  "audit": {
+    "data_quality": {
+      "usable_for_current_trading": true,
+      "last_confirmed_1min_start_jst": "2026-12-23 08:32:00",
+      "last_close": 161.64094,
+      "market_session_status": "OPEN",
+      "age_minutes": 2.25465,
+      "source_fetched_at_utc": "2026-12-22T23:34:14.471Z"
+    },
+    "required_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "5min",
+      "1min"
+    ],
+    "observed_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "1min",
+      "5min"
+    ],
+    "twelve_data_requests": 4,
+    "python_snapshot_lag_in_candles": 0,
+    "python_recomputed": true,
+    "python_analysis_status": "COMPLETE",
+    "python_evaluations": 1,
+    "python_history_profile": "LIVE_BOUNDED",
+    "native_candle_sources": {
+      "5min": "TWELVE_DATA_NATIVE",
+      "15min": "TWELVE_DATA_NATIVE",
+      "4h": "TWELVE_DATA_NATIVE_WITH_HISTORICAL_1H_BACKFILL"
+    },
+    "python_native_frames_used": [
+      "15min",
+      "4h",
+      "5min"
+    ],
+    "python_computed_at_utc": "2026-12-22T23:34:15+00:00"
+  },
+  "prior_report_comparison": {
+    "status": "PRIOR_REPORT_UNAVAILABLE",
+    "path": "report_snapshots/2026-12-23/delivered-06.json",
+    "error": "GitHub HTTP 404: control/report_deliveries/2026-12-23-06.json",
+    "archive_error": "GitHub HTTP 404: report_snapshots/2026-12-23/delivered-06.json"
+  },
+  "report_body": "## ドル円 12月23日（水）08:30 JST\n\n**161.64円**（08:32開始の確定1分足終値）。06:00〜08:30の値幅は **9.5 pips** と小さく、5分足では有効な上下線を確認できなかった。\n\n### 06:00版からの実測\n\n06:00版の配信記録とアーカイブはともに404。配信間の前回比は未確認。**06:00〜08:30 JSTの固定窓**は **−4.9 pips**、高値 **161.70円**、安値 **161.61円**、値幅 **9.5 pips**。\n\n### テクニカル\n\n- **日足・過去1年**　152.05〜163.98円。7月高値から急落し、9月の安値から162円台まで戻した。\n- **4時間足・過去4か月**　9月の152.91円から反発し、秋の158円前後のもみ合いを経て12月に162.27円。足元は161円台後半。\n- **1時間足・過去6週間**　158.42〜162.27円。12月に水準を切り上げ、直近は高値から押し戻されて161円台半ば。\n- **1時間足・過去48時間**　161.93円から161.39円まで下落。その後持ち直したが、最新の1時間足終値は161.63円。実現値幅 **54.6 pips**。\n- **5分足**　条件を満たすレンジ・チャネルは未確認。EMA20は **161.64円**。\n\nチャート画像4枚を確認。1時間足の保存画像以降は最新の確定足集計で補った。\n\n### 東京・アジアの材料\n\n**08:50 JSTに日銀の10月29〜30日会合の議事要旨**が公表予定。08:30時点では公表前。genui{\"citation\":{\"ref\":\"turn423561079search0\"}}\n\n- **原油・株価先物**　12月23日06:55 JST開始の保存5分足でWTI **84.52ドル**、S&P 500先物 **7,390.75**、日経225ドル建て先物 **61,025**。[WTI](https://finance.yahoo.com/quote/CL%3DF/)・[S&P 500](https://finance.yahoo.com/quote/ES%3DF/)・[日経225](https://finance.yahoo.com/quote/NKD%3DF/)\n- **日米金利**　米国12月22日観測は2年4.85%、10年5.02%。日本12月21日観測は2年1.871%、10年2.744%。[米財務省](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202612)・[財務省](https://www.mof.go.jp/jgbs/reference/interest_rate/)\n\nTFX日次 2026-12-21 取引数量 6,874枚 建玉残高 357,909枚\nTFX週次 2026-12-15 売り 360,636枚 買い 120,495枚\n\n週次は前週から売り建玉が増え、買い建玉が減った。[TFX日次原票](https://www.tfx.co.jp/kawase/document/PRT-010-CSV-003-20261221.CSV)・[TFX週次原票](https://www.click365.jp/resorces/doc/weekly_sellbuy.xls)\n\n### 監査\n\n実行開始08:33:42 JST、取得08:34:14 JST。採用足の確定は08:33で、08:30基準の3分後。全8セクションで回・スナップショットID・採用足が一致。MCP 1回、外部価格要求4回（時間足別の要求数は未確認）。Python 1回（`LIVE_BOUNDED`、採用足との差0本）。5分・15分・4時間足を使用。4時間足はTwelve Dataの直接取得分と同じ区切りの1時間足による過去の補完分を含む。",
+  "fetched_at": "2026-12-22T23:34:14.471Z",
+  "execution_started_at": "2026-12-23T08:33:42+09:00"
+}

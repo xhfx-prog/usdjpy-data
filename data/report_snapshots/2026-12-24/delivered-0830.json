@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "report_date_jst": "2026-12-24",
+  "profile": "0830",
+  "snapshot_id": "6332500fd8dd6af30b417b95f869a4d2bfe7f5d8057d65503ed4490c8a8926f1",
+  "adopted_bar": "2026-12-24 08:24:00",
+  "close": 161.82356,
+  "displayed_bands": [],
+  "report_window": {
+    "start_jst": "2026-12-24 06:00:00",
+    "end_jst": "2026-12-24 08:30:00",
+    "baseline_slot": "06",
+    "adopted_bar": "2026-12-24 08:24:00",
+    "status": "PENDING_WINDOW",
+    "expected_bars": 150,
+    "unconfirmed_bars": 4,
+    "observed_bars": 145,
+    "missing_bars": 1,
+    "missing_bar_examples_jst": [
+      "2026-12-24 08:25:00"
+    ],
+    "missing_baseline_bar": false,
+    "observed_high": 161.86457,
+    "observed_low": 161.71383,
+    "observed_range_pips": 15.074,
+    "observed_first_bar": "2026-12-24 06:00:00",
+    "observed_last_bar": "2026-12-24 08:24:00"
+  },
+  "audit": {
+    "data_quality": {
+      "usable_for_current_trading": true,
+      "last_confirmed_1min_start_jst": "2026-12-24 08:24:00",
+      "last_close": 161.82356,
+      "market_session_status": "OPEN",
+      "age_minutes": 2.5729,
+      "source_fetched_at_utc": "2026-12-23T23:26:32.902Z"
+    },
+    "required_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "5min",
+      "1min"
+    ],
+    "observed_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "1min",
+      "5min"
+    ],
+    "twelve_data_requests": 3,
+    "python_snapshot_lag_in_candles": 0,
+    "python_recomputed": true,
+    "python_analysis_status": "COMPLETE",
+    "python_evaluations": 1,
+    "python_history_profile": "LIVE_BOUNDED",
+    "native_candle_sources": {
+      "5min": "TWELVE_DATA_NATIVE",
+      "15min": "TWELVE_DATA_NATIVE",
+      "4h": "TWELVE_DATA_NATIVE_WITH_HISTORICAL_1H_BACKFILL"
+    },
+    "python_native_frames_used": [
+      "15min",
+      "4h",
+      "5min"
+    ],
+    "python_computed_at_utc": "2026-12-23T23:26:34+00:00"
+  },
+  "prior_report_comparison": {
+    "status": "PRIOR_REPORT_UNAVAILABLE",
+    "path": "report_snapshots/2026-12-24/delivered-06.json",
+    "error": "GitHub HTTP 404: control/report_deliveries/2026-12-24-06.json",
+    "archive_error": "GitHub HTTP 404: report_snapshots/2026-12-24/delivered-06.json"
+  },
+  "report_body": "## ドル円 12月24日（木）08:30 JST\n\n**161.82円**（08:24開始の確定1分足終値）。朝の観測高値は161.86円。5分足のEMA20は161.81円。\n\n### 06:00版との比較\n\n06:00版の配信記録とアーカイブはともに404で、前回比は未確認。**06:00〜08:25 JSTの実測**は高値 **161.86円**、安値 **161.71円**、値幅 **15.1 pips**。取得時、08:25開始足は確定時刻を過ぎていたが未取得。08:26〜08:29開始足は未確定。\n\n### テクニカル\n\n- **日足・過去1年**　152.05〜163.98円。7月高値から急落し、9月の安値から12月に162円台まで戻した。\n- **4時間足・過去4か月**　9月の152.91円から反発し、秋の158円前後のもみ合いを経て12月に162.27円。直近は161円台後半に戻している。\n- **1時間足・過去6週間**　158.42〜162.27円。12月に水準が切り上がり、直近の確定1時間足は161.79円。\n- **1時間足・過去48時間**　22日夕方の161.39円から24日未明の161.95円へ上昇。その後は161.79円まで押し戻された。実現値幅 **56.5 pips**。\n- **5分足**　条件を満たすレンジ・チャネルは未確認。08:20開始の確定足でEMA20は **161.81円**。\n\nチャート画像4枚を確認。1時間足は最新の確定足集計で補った。\n\n### 東京・アジアの材料\n\n市場カレンダーでは **10:05 JSTに日銀・植田総裁の発言予定**。取得時点では発言前。\n\n- **原油・株価先物**　12月24日02:45 JST開始の保存5分足でWTI **81.33ドル**、S&P 500先物 **7,415.75**、日経225ドル建て先物 **60,745**。[WTI](https://finance.yahoo.com/quote/CL%3DF/)・[S&P 500](https://finance.yahoo.com/quote/ES%3DF/)・[日経225](https://finance.yahoo.com/quote/NKD%3DF/)\n- **日米金利**　米国12月23日観測は2年4.86%、10年5.03%。日本12月22日観測は2年1.872%、10年2.754%。[米財務省](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202612)・[財務省](https://www.mof.go.jp/jgbs/reference/interest_rate/)\n\nTFX日次 2026-12-22 取引数量 5,571枚 建玉残高 357,351枚\nTFX週次 2026-12-15 売り 360,636枚 買い 120,495枚\n\n[TFX日次原票](https://www.tfx.co.jp/kawase/document/PRT-010-CSV-003-20261222.CSV)・[TFX週次原票](https://www.click365.jp/resorces/doc/weekly_sellbuy.xls)\n\n### 監査\n\n実行開始08:25:49 JST、取得08:26:32 JST。採用足は08:25に確定し、08:30基準の5分前。全セクションで回・スナップショットID・採用足が一致。MCP 1回、外部価格要求3回（時間足別の要求数は未確認）、Python 1回（`LIVE_BOUNDED`、採用足との差0本）。Pythonは5分・15分・4時間足を使用。4時間足はTwelve Dataの直接取得分と同じ区切りの1時間足による過去の補完分を含む。",
+  "fetched_at": "2026-12-23T23:26:32.902Z",
+  "execution_started_at": "2026-12-24T08:25:49+09:00"
+}

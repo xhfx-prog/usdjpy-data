@@ -1,0 +1,83 @@
+{
+  "delivery": {
+    "profile": "1330",
+    "snapshot_id": "7502d720f4c5047b352e2195187f7ed241969076d3c753979f71dbf8edf2cbad",
+    "adopted_bar": "2026-12-25 13:24:00",
+    "fetched_at": "2026-12-25T04:25:52.823Z",
+    "close": 161.88638,
+    "report_window": {
+      "start_jst": "2026-12-25 08:30:00",
+      "end_jst": "2026-12-25 13:30:00",
+      "baseline_slot": "0830",
+      "adopted_bar": "2026-12-25 13:24:00",
+      "status": "PENDING_WINDOW",
+      "expected_bars": 300,
+      "unconfirmed_bars": 5,
+      "observed_bars": 295,
+      "missing_bars": 0,
+      "missing_bar_examples_jst": [],
+      "missing_baseline_bar": false,
+      "observed_high": 162.02325,
+      "observed_low": 161.73754,
+      "observed_range_pips": 28.571,
+      "observed_first_bar": "2026-12-25 08:30:00",
+      "observed_last_bar": "2026-12-25 13:24:00"
+    },
+    "prior_report_comparison": {
+      "prior_snapshot_id": "6fdbf6e7ec29a8756b1146f6516c8bcb9a41b85e33614850b27da3ef27fb58e1",
+      "prior_source": "ARCHIVE",
+      "base_bar": "2026-12-25 08:30:00",
+      "end_bar": "2026-12-25 13:24:00",
+      "start_close": 161.95753,
+      "end_close": 161.88638,
+      "change_pips": -7.115,
+      "status": "COMPLETE",
+      "bars": 294,
+      "expected_open_bars": 294,
+      "observed_high": 162.02325,
+      "observed_low": 161.73754,
+      "observed_range_pips": 28.571,
+      "prior_band_observations": []
+    },
+    "audit": {
+      "data_quality": {
+        "market_session_status": "OPEN",
+        "usable_for_current_trading": true,
+        "last_confirmed_1min_start_jst": "2026-12-25 13:24:00",
+        "last_close": 161.88638
+      },
+      "required_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "15min",
+        "5min",
+        "1min"
+      ],
+      "observed_frames": [],
+      "twelve_data_requests": 1,
+      "python_snapshot_lag_in_candles": null,
+      "python_recomputed": false,
+      "python_analysis_status": "NOT_RUN_BY_DESIGN",
+      "python_evaluations": 0,
+      "python_history_profile": null,
+      "native_candle_sources": {},
+      "python_native_frames_used": [],
+      "python_computed_at_utc": null
+    }
+  },
+  "displayed_bands": [
+    {
+      "side": "resistance",
+      "low": 161.92393,
+      "high": 161.95378
+    },
+    {
+      "side": "resistance",
+      "low": 161.95712,
+      "high": 161.97553
+    }
+  ],
+  "report_body": "## ドル円 12月25日（金）13:30 JST\n\n**161.89円**（13:24開始の確定1分足終値）。08:30版の採用足比 **−7.1 pips**。午前の観測高値は162.02円、安値は161.74円。\n\n### 午前の実測・午後の観測帯\n\n- **08:30〜13:25 JSTの実測**　高値 **162.02円**、安値 **161.74円**、値幅 **28.6 pips**。13:25〜13:29開始足は取得時点で未確定。確定済みの区間に欠損なし。\n- **朝の採用足との比較**　08:30開始足から13:24開始足まで **−7.1 pips**。朝の記録に掲載帯は0件で、反応の照合や午後に残す帯・外す帯は該当なし。\n- **観測価格帯A**　新規抵抗 **161.92〜161.95円**（10:55・11:35・12:05・12:50）、**161.96〜161.98円**（10:15・11:15）。いずれも確定5分足の局所高値。新規支持帯は該当なし。\n- **観測価格帯B**　抵抗 **161.92〜161.95円**。12月24日23:15〜25日08:25 JSTの集計で反応5件、60分以内の反応値幅中央値 **3.0 pips**。\n\n### 材料・横断市場\n\n08:30の東京都区部コアCPIは前年比 **+3.1%**（GMO外貨掲載の予想+3.2%、前月改定値+2.8%）。前月から加速したが予想を下回った。同時発表の失業率は2.5%（予想・前回2.4%）。ドル円は発表直前比で5分後 **−0.8 pips**、60分後 **−2.2 pips**。個別の指標に対する反応は未確認。[GMO外貨](https://www.gaikaex.com/gaikaex/mark/calendar/)\n\n欧州序盤はロンドン証券取引所がクリスマス休場。genui{\"citation\":{\"ref\":\"turn354276996search0\"}}\n\n原油・株価先物の保存値は25日03:00 JST開始足。WTI **80.58ドル**、S&P 500先物 **7,493.50**、日経225ドル建て先物 **61,050**。[WTI](https://finance.yahoo.com/quote/CL%3DF/)・[S&P 500](https://finance.yahoo.com/quote/ES%3DF/)・[日経225](https://finance.yahoo.com/quote/NKD%3DF/)\n\nTFX日次 2026-12-23 取引数量 7,476枚 建玉残高 357,850枚\nTFX週次 2026-12-15 売り 360,636枚 買い 120,495枚\n\n[TFX日次原票](https://www.tfx.co.jp/kawase/document/PRT-010-CSV-003-20261223.CSV)・[TFX週次原票](https://www.click365.jp/resorces/doc/weekly_sellbuy.xls)\n\n### 監査\n\n実行開始13:25:17 JST、取得13:25:52 JST。採用足は13:25に確定し、13:30基準の5分前。朝のアーカイブを参照し、採用足同士の比較は完了。全セクションで回・スナップショットID・採用足が一致。MCP 1回、外部価格要求1回（1分足）。Pythonは仕様どおり0回（`NOT_RUN_BY_DESIGN`、履歴プロファイルは `null`）。",
+  "execution_started_at": "2026-12-25T13:25:17+09:00"
+}

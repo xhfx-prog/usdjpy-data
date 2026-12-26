@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "report_date_jst": "2026-12-27",
+  "profile": "0830",
+  "snapshot_id": "aa86f219a2df0eab1bfc1e0ba6371764c99952d0214586843aedb8c3023b4345",
+  "adopted_bar": "2026-12-26 06:59:00",
+  "close": 161.89714,
+  "displayed_bands": [
+    {
+      "side": "resistance",
+      "low": 161.99380253333334,
+      "high": 161.99380253333334
+    },
+    {
+      "side": "support",
+      "low": 161.67051874999999,
+      "high": 161.67051874999999
+    }
+  ],
+  "report_window": {
+    "start_jst": "2026-12-27 06:00:00",
+    "end_jst": "2026-12-27 08:30:00",
+    "baseline_slot": "06",
+    "adopted_bar": "2026-12-26 06:59:00",
+    "status": "WEEKLY_CLOSED"
+  },
+  "audit": {
+    "data_quality": {
+      "usable_for_current_trading": false,
+      "last_confirmed_1min_start_jst": "2026-12-26 06:59:00",
+      "last_close": 161.89714,
+      "market_session_status": "WEEKLY_CLOSED",
+      "age_minutes": 1533.67537,
+      "source_fetched_at_utc": "2026-12-26T23:32:39.913Z"
+    },
+    "required_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "5min",
+      "1min"
+    ],
+    "observed_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "1min",
+      "5min"
+    ],
+    "twelve_data_requests": 4,
+    "python_snapshot_lag_in_candles": 0,
+    "python_recomputed": true,
+    "python_analysis_status": "COMPLETE",
+    "python_evaluations": 1,
+    "python_history_profile": "LIVE_BOUNDED",
+    "native_candle_sources": {
+      "5min": "TWELVE_DATA_NATIVE",
+      "15min": "TWELVE_DATA_NATIVE",
+      "4h": "TWELVE_DATA_NATIVE_WITH_HISTORICAL_1H_BACKFILL"
+    },
+    "python_native_frames_used": [
+      "15min",
+      "4h",
+      "5min"
+    ],
+    "python_computed_at_utc": "2026-12-26T23:32:40+00:00"
+  },
+  "prior_report_comparison": {
+    "status": "PRIOR_REPORT_UNAVAILABLE",
+    "path": "report_snapshots/2026-12-27/delivered-06.json",
+    "error": "GitHub HTTP 404: control/report_deliveries/2026-12-27-06.json",
+    "archive_error": "GitHub HTTP 404: report_snapshots/2026-12-27/delivered-06.json"
+  },
+  "report_body": "## ドル円 12月27日（日）08:30 JST\n\n**週末休場。最終確定1分足は12月26日06:59 JST開始、終値161.90円。** TFXの12月25日分の取引数量は1,532枚で、前営業日の5,654枚から減少した。\n\n### 06:00版との比較\n\n06:00版の配信記録・アーカイブはともに404で、前回比は未確認。06:00〜08:30 JSTは休場中で、新規確定足がなく、高値・安値・値幅は算出対象外。\n\n### テクニカル\n\n- **日足・過去1年**　152.05〜163.98円。7月の高値から急落し、9月の安値から162円手前まで戻した。\n- **4時間足・過去4か月**　9月の152.91円から反発し、秋の158円前後のもみ合いを経て12月に162.27円。週末は162円手前。\n- **1時間足・過去6週間**　158.42〜162.27円。12月に水準を切り上げ、高値からの下押しを経て161.90円で引けた。\n- **1時間足・過去48時間**　26日未明の162.22円から161.69円まで下げ、161.90円に戻して引けた。実現値幅 **52.6 pips**。\n- **5分足**　週末引け時点（26日07:00 JST）の下降チャネルは上限 **161.99円**、下限 **161.67円**、幅 **32.3 pips**。突破の検出なし。\n\n上位足のチャート画像4枚を確認。1時間足の直近部分は確定足集計で補った。\n\n### 材料・横断市場\n\n今朝の新規材料と横断市場の新規観測は未確認。\n\nTFX日次 2026-12-25 取引数量 1,532枚 建玉残高 357,897枚\nTFX週次 2026-12-15 売り 360,636枚 買い 120,495枚\n\n[TFX日次原票](https://www.tfx.co.jp/kawase/document/PRT-010-CSV-003-20261225.CSV)・[TFX週次原票](https://www.click365.jp/resorces/doc/weekly_sellbuy.xls)\n\n### 監査\n\n実行開始08:32:02 JST、取得08:32:39 JST。最終足は26日07:00 JSTに確定し、27日08:30基準の25時間30分前。全セクションで回・スナップショットID・採用足が一致。MCP 1回、外部価格要求4回（時間足別内訳は未確認）、Python 1回（`LIVE_BOUNDED`、採用足との差0本）。Pythonは5分・15分・4時間足を使用。4時間足は直接取得分と、同じ区切りの1時間足による過去の補完分を含む。",
+  "fetched_at": "2026-12-26T23:32:39.913Z",
+  "execution_started_at": "2026-12-27T08:32:02+09:00"
+}

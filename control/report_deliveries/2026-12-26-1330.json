@@ -1,0 +1,55 @@
+{
+  "delivery": {
+    "profile": "1330",
+    "snapshot_id": "614f08fd516c7b92f99e4e3b006b92ab8a29416a82f05f8939c19f62239647c7",
+    "adopted_bar": "2026-12-26 06:59:00",
+    "fetched_at": "2026-12-26T04:32:13.063Z",
+    "close": 161.89714,
+    "report_window": {
+      "start_jst": "2026-12-26 08:30:00",
+      "end_jst": "2026-12-26 13:30:00",
+      "baseline_slot": "0830",
+      "adopted_bar": "2026-12-26 06:59:00",
+      "status": "WEEKLY_CLOSED"
+    },
+    "prior_report_comparison": {
+      "prior_snapshot_id": "ca1efa4d9e9223cae082d00a2ebaf6e853212d0fd85c47609a084702a3a2593b",
+      "prior_source": "ARCHIVE",
+      "base_bar": "2026-12-26 06:59:00",
+      "end_bar": "2026-12-26 06:59:00",
+      "start_close": 161.89714,
+      "end_close": 161.89714,
+      "change_pips": 0,
+      "status": "NO_NEW_CONFIRMED_BARS"
+    },
+    "audit": {
+      "data_quality": {
+        "market_session_status": "WEEKLY_CLOSED",
+        "usable_for_current_trading": false,
+        "last_confirmed_1min_start_jst": "2026-12-26 06:59:00",
+        "last_close": 161.89714
+      },
+      "required_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "15min",
+        "5min",
+        "1min"
+      ],
+      "observed_frames": [],
+      "twelve_data_requests": 1,
+      "python_snapshot_lag_in_candles": null,
+      "python_recomputed": false,
+      "python_analysis_status": "NOT_RUN_BY_DESIGN",
+      "python_evaluations": 0,
+      "python_history_profile": null,
+      "native_candle_sources": {},
+      "python_native_frames_used": [],
+      "python_computed_at_utc": null
+    }
+  },
+  "displayed_bands": [],
+  "report_body": "## ドル円 12月26日（土）13:30 JST\n\n**週末休場。最終確定1分足は06:59 JST開始、終値161.90円。** 08:30版と同じ採用足で、前回比 **+0.0 pips**。\n\n- **08:30〜13:30 JST**　新規確定足なし。区間の高値・安値・値幅は算出対象外。\n- **朝の支持・抵抗**　朝の記録にある上下線は週末引け時点の参考。休場で接触・反発・突破の追加観測がなく、午後の維持・除外判定は対象外。MCPによる朝の帯の反応照合も未実施。\n- **観測価格帯A**　該当なし。08:30以降の確定5分足なし。\n- **観測価格帯B**　今回の出力は該当なし。取得範囲は12月25日16:50〜26日06:55 JST。休場時の応答では過去反応の件数・中央値は未確認。\n\n欧州序盤にかけての新規材料は未確認。\n\nTFX日次 2026-12-24 取引数量 5,654枚 建玉残高 357,786枚\nTFX週次 2026-12-15 売り 360,636枚 買い 120,495枚\n\n[TFX日次原票](https://www.tfx.co.jp/kawase/document/PRT-010-CSV-003-20261224.CSV)・[TFX週次原票](https://www.click365.jp/resorces/doc/weekly_sellbuy.xls)\n\n### 監査\n\n実行開始13:31:49 JST、取得13:32:13 JST。最終足の確定は07:00 JSTで13:30基準の6時間30分前。全セクションで回・スナップショットID・採用足が一致。朝のアーカイブを参照。MCP 1回、外部価格要求1回（1分足）、Python 0回（仕様どおりの `NOT_RUN_BY_DESIGN`、履歴プロファイル `null`）。",
+  "execution_started_at": "2026-12-26T13:31:49+09:00"
+}

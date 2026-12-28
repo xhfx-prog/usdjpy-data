@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "report_date_jst": "2026-12-28",
+  "profile": "1330",
+  "snapshot_id": "2dcd81e2f11ca335eb790459245799961cc98878cb5235fd499d0777e1871f94",
+  "adopted_bar": "2026-12-28 13:31:00",
+  "close": 162.26268,
+  "displayed_bands": [],
+  "report_window": {
+    "start_jst": "2026-12-28 08:30:00",
+    "end_jst": "2026-12-28 13:30:00",
+    "baseline_slot": "0830",
+    "adopted_bar": "2026-12-28 13:31:00",
+    "status": "COMPLETE",
+    "bars": 300,
+    "base_bar": "2026-12-28 08:29:00",
+    "end_bar": "2026-12-28 13:29:00",
+    "start_close": 161.93684,
+    "end_close": 162.23467,
+    "change_pips": 29.783,
+    "high": 162.28382,
+    "high_at": "2026-12-28 10:55:00",
+    "low": 161.8793,
+    "low_at": "2026-12-28 09:55:00",
+    "range_pips": 40.452
+  },
+  "audit": {
+    "data_quality": {
+      "market_session_status": "OPEN",
+      "usable_for_current_trading": true,
+      "last_confirmed_1min_start_jst": "2026-12-28 13:31:00",
+      "last_close": 162.26268
+    },
+    "required_frames": [
+      "1day",
+      "4h",
+      "1h",
+      "15min",
+      "5min",
+      "1min"
+    ],
+    "observed_frames": [],
+    "twelve_data_requests": 1,
+    "python_snapshot_lag_in_candles": null,
+    "python_recomputed": false,
+    "python_analysis_status": "NOT_RUN_BY_DESIGN",
+    "python_evaluations": 0,
+    "python_history_profile": null,
+    "native_candle_sources": {},
+    "python_native_frames_used": [],
+    "python_computed_at_utc": null
+  },
+  "prior_report_comparison": {
+    "status": "PRIOR_REPORT_UNAVAILABLE",
+    "path": "report_snapshots/2026-12-28/delivered-0830.json",
+    "error": "GitHub HTTP 404: control/report_deliveries/2026-12-28-0830.json",
+    "archive_error": "GitHub HTTP 404: report_snapshots/2026-12-28/delivered-0830.json"
+  },
+  "report_body": "## ドル円 12月28日（月）13:30 JST\n\n**162.26円**（13:31 JST開始の確定1分足終値）。午前は09:55に161.88円まで下げた後、10:55に162.28円まで上昇した。\n\n### 午前の実測・午後の観測帯\n\n- **08:30〜13:30 JSTの固定窓**　終値差 **+29.8 pips**、高値 **162.28円**、安値 **161.88円**、値幅 **40.5 pips**。区間内の欠損なし。\n- **08:30版との比較**　朝は価格取得に失敗し、代替配信だった。正式な配信記録とアーカイブはともに404で、採用足同士の比較と朝の帯の反応照合はできなかった。\n- **観測価格帯A**　前回帯を参照できず、該当の出力なし。個別の確定5分足では12:15・12:30開始足の局所安値がともに **162.06円**、13:00開始足の局所高値が **162.26円**。\n- **観測価格帯B**　該当の出力なし。取得範囲は12月25日19:05〜28日08:25 JST。反応件数・中央値は未確認。\n\n### 材料・横断市場\n\n日銀が08:50 JSTに公表した「主な意見」では、円安の物価への波及が議論された。ある委員は為替を国内物価の重要な変動要因として注視すべきと指摘。公表後もドル円は09:55に午前安値をつけ、その後162円台へ戻した。公表直後の反応は未確認。genui{\"citation\":{\"refs\":[\"turn406461588search0\",\"turn342901692news24\"]}}\n\n欧州序盤の重要指標は確認した資料では未確認。11:50 JST開始の保存5分足で、WTI先物 **81.13ドル**、S&P 500先物 **7,470.00**、日経225ドル建て先物 **60,230**。[WTI](https://finance.yahoo.com/quote/CL%3DF/)・[S&P 500](https://finance.yahoo.com/quote/ES%3DF/)・[日経225](https://finance.yahoo.com/quote/NKD%3DF/)\n\nTFX日次 2026-12-25 取引数量 1,532枚 建玉残高 357,897枚\nTFX週次 2026-12-15 売り 360,636枚 買い 120,495枚\n\n[TFX日次原票](https://www.tfx.co.jp/kawase/document/PRT-010-CSV-003-20261225.CSV)・[TFX週次原票](https://www.click365.jp/resorces/doc/weekly_sellbuy.xls)\n\n### 監査\n\n実行開始13:31:57 JST、取得13:32:30 JST。採用足は13:32に確定し、13:30基準の2分後。全セクションで回・スナップショットID・採用足が一致。MCP 1回、外部価格要求1回（1分足）。Pythonは仕様どおり0回（`NOT_RUN_BY_DESIGN`、履歴プロファイル `null`）。朝との比較は記録欠損で未完了。",
+  "fetched_at": "2026-12-28T04:32:30.809Z",
+  "execution_started_at": "2026-12-28T13:31:57+09:00"
+}

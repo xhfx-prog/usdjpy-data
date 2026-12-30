@@ -1,0 +1,88 @@
+{
+  "delivery": {
+    "profile": "0830",
+    "snapshot_id": "0eca1447425829bda0e60c2b288ed40c2da4274b6be9d6a7b7342ce2de32999d",
+    "adopted_bar": "2026-12-31 08:25:00",
+    "fetched_at": "2026-12-30T23:26:24.167Z",
+    "close": 162.39557,
+    "report_window": {
+      "start_jst": "2026-12-31 06:00:00",
+      "end_jst": "2026-12-31 08:30:00",
+      "baseline_slot": "06",
+      "adopted_bar": "2026-12-31 08:25:00",
+      "status": "PENDING_WINDOW",
+      "expected_bars": 150,
+      "unconfirmed_bars": 4,
+      "observed_bars": 146,
+      "missing_bars": 0,
+      "missing_bar_examples_jst": [],
+      "missing_baseline_bar": false,
+      "observed_high": 162.43103,
+      "observed_low": 162.33931,
+      "observed_range_pips": 9.172,
+      "observed_first_bar": "2026-12-31 06:00:00",
+      "observed_last_bar": "2026-12-31 08:25:00"
+    },
+    "prior_report_comparison": {
+      "status": "PRIOR_REPORT_UNAVAILABLE",
+      "path": "report_snapshots/2026-12-31/delivered-06.json",
+      "error": "GitHub HTTP 404: control/report_deliveries/2026-12-31-06.json",
+      "archive_error": "GitHub HTTP 404: report_snapshots/2026-12-31/delivered-06.json"
+    },
+    "audit": {
+      "data_quality": {
+        "usable_for_current_trading": true,
+        "last_confirmed_1min_start_jst": "2026-12-31 08:25:00",
+        "last_close": 162.39557,
+        "market_session_status": "OPEN",
+        "age_minutes": 1.42223,
+        "source_fetched_at_utc": "2026-12-30T23:26:24.167Z"
+      },
+      "required_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "5min",
+        "1min"
+      ],
+      "observed_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "1min",
+        "5min"
+      ],
+      "twelve_data_requests": 4,
+      "python_snapshot_lag_in_candles": 0,
+      "python_recomputed": true,
+      "python_analysis_status": "COMPLETE",
+      "python_evaluations": 1,
+      "python_history_profile": "LIVE_BOUNDED",
+      "native_candle_sources": {
+        "5min": "TWELVE_DATA_NATIVE",
+        "15min": "TWELVE_DATA_NATIVE",
+        "4h": "TWELVE_DATA_NATIVE_WITH_HISTORICAL_1H_BACKFILL"
+      },
+      "python_native_frames_used": [
+        "15min",
+        "4h",
+        "5min"
+      ],
+      "python_computed_at_utc": "2026-12-30T23:26:25+00:00"
+    }
+  },
+  "displayed_bands": [
+    {
+      "side": "support",
+      "low": 162.33931,
+      "high": 162.33931
+    },
+    {
+      "side": "resistance",
+      "low": 162.43103,
+      "high": 162.43103
+    }
+  ],
+  "report_body": "## ドル円 東京・アジア市場｜2026-12-31 08:30 JST版\n\n**採用価格は162.40円。** 08:25開始の確定1分足終値。市場は営業中。実行開始08:25:55、価格取得08:26:24（JST）。\n\n### 06:00版との実測\n\n- **前回実採用足との比較（prior_report_comparison）** 配信記録とアーカイブがともに404。比較機能の障害により前回比は算出不能。\n- **固定窓の観測分 06:00〜08:25 JST** 高値162.43円、安値162.34円、値幅9.2 pips。08:26〜08:29開始足は取得時点で未確定。確定済み区間に欠損なし。\n\n### 価格構造と支持・抵抗\n\n- **日足・過去1年** 152.05〜163.98円。9月の安値圏から持ち直し、年末は162円台。\n- **4時間足・過去4か月** 保存チャートでは152.91〜162.91円。11月以降は水準を切り上げ、直近は高値圏から反落。\n- **1時間足・過去6週間** 158.42〜162.91円、実現値幅449.5 pips。12月の上昇後、直近は高値から押し戻された。\n- **1時間足・過去48時間** 162.08〜162.84円、実現値幅75.9 pips。保存チャートでは12月30日13:00開始足で162.08円まで下げ、その後は下げ幅を一部縮小。最新の確定1時間足終値は162.42円。\n- **5分足** 条件を満たすレンジ・チャネルの上下線はなし。08:20開始足のEMA20と同足終値はいずれも162.40円。\n- **支持162.34円、抵抗162.43円。** 07:00開始の1時間足で両水準を記録し、終値は162.42円。朝の実測レンジの両端として採用。足内での接触順序と役割転換は未確認。\n\n### ファンダメンタルズ・横断市場\n\n- **日本** 財務省が12月30日に公表した11月27日〜12月28日の為替介入額は0円。12月29日以降の取引は今回の集計対象外。 genui{\"citation\":{\"ref\":\"turn352407941search0\"}}\n- **原油・米株** 取得できた日次値は12月29日観測のWTI現物80.90ドル、S&P 500現物7,393.40。日本株先物は応答に観測値がなく未確認。 [FRED・WTI](https://fred.stlouisfed.org/series/DCOILWTICO) [FRED・S&P 500](https://fred.stlouisfed.org/series/SP500)\n- **金利** 米国債は12月30日観測の2年4.83％・10年5.06％。日本国債は12月25日観測の2年1.892％・10年2.765％。 [米財務省](https://home.treasury.gov/resource-center/data-chart-center/interest-rates) [財務省](https://www.mof.go.jp/jgbs/reference/interest_rate/index.htm)\n\nTFX日次 2026-12-29 取引数量 6,175枚 建玉残高 358,744枚\n\nTFX週次 2026-12-22 売り 357,351枚 買い 120,309枚\n\n日次は12月30日、週次は12月29日公表。照合基準は12月31日08:26:24 JST。 [TFX日次](https://www.tfx.co.jp/kawase/document/PRT-010-CSV-003-20261229.CSV) [TFX週次](https://www.click365.jp/resorces/doc/weekly_sellbuy.xls)\n\n### 監査\n\nMCP 1回。全8セクションのプロファイル・スナップショットID・採用1分足が一致。外部価格要求は計4件（1分足1件、5分・15分・4時間足は各1件）。Python 1回、履歴プロファイルは `LIVE_BOUNDED`、採用足とのずれは0本。採用足は固定窓の最終足より4分前で、足の開始から取得まで1分24秒。PythonはTwelve Dataの5分・15分・4時間足を使用。4時間足はJST 01・05・09・13・17・21時始まりで、古い履歴の一部は同じ区切りの1時間足から補完。06:00版の記録は参照不能。",
+  "execution_started_at": "2026-12-31T08:25:55+09:00"
+}

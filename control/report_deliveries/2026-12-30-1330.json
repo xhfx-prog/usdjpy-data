@@ -1,0 +1,109 @@
+{
+  "delivery": {
+    "profile": "1330",
+    "snapshot_id": "867c738c96865451ba243aacef83371642126b79020c1fb7cf3f87c33d81a848",
+    "adopted_bar": "2026-12-30 13:31:00",
+    "fetched_at": "2026-12-30T04:33:15.694Z",
+    "close": 162.66158,
+    "report_window": {
+      "start_jst": "2026-12-30 08:30:00",
+      "end_jst": "2026-12-30 13:30:00",
+      "baseline_slot": "0830",
+      "adopted_bar": "2026-12-30 13:31:00",
+      "status": "COMPLETE",
+      "bars": 300,
+      "base_bar": "2026-12-30 08:29:00",
+      "end_bar": "2026-12-30 13:29:00",
+      "start_close": 162.73507,
+      "end_close": 162.67266,
+      "change_pips": -6.241,
+      "high": 162.79893,
+      "high_at": "2026-12-30 12:27:00",
+      "low": 162.62555,
+      "low_at": "2026-12-30 13:23:00",
+      "range_pips": 17.338
+    },
+    "prior_report_comparison": {
+      "prior_snapshot_id": "4536012b1854063a1e2b8b909c9ba657362a4208231955bcf133502f15ce5eb1",
+      "prior_source": "ARCHIVE",
+      "base_bar": "2026-12-30 08:28:00",
+      "end_bar": "2026-12-30 13:31:00",
+      "start_close": 162.73822,
+      "end_close": 162.66158,
+      "change_pips": -7.664,
+      "status": "COMPLETE",
+      "bars": 303,
+      "expected_open_bars": 303,
+      "observed_high": 162.79893,
+      "observed_low": 162.62555,
+      "observed_range_pips": 17.338,
+      "prior_band_observations": [
+        {
+          "side": "support",
+          "low": 162.66324,
+          "high": 162.66324,
+          "evidence_timeframe": "1min",
+          "first_touch": "2026-12-30 10:02:00",
+          "first_close_beyond": "2026-12-30 10:02:00",
+          "first_retest_close_beyond": "2026-12-30 10:03:00",
+          "favorable_excursion_pips": null
+        },
+        {
+          "side": "resistance",
+          "low": 162.78595,
+          "high": 162.78595,
+          "evidence_timeframe": "1min",
+          "first_touch": "2026-12-30 12:13:00",
+          "first_close_beyond": "2026-12-30 12:13:00",
+          "first_retest_close_beyond": "2026-12-30 12:14:00",
+          "favorable_excursion_pips": null
+        }
+      ]
+    },
+    "audit": {
+      "data_quality": {
+        "market_session_status": "OPEN",
+        "usable_for_current_trading": true,
+        "last_confirmed_1min_start_jst": "2026-12-30 13:31:00",
+        "last_close": 162.66158
+      },
+      "required_frames": [
+        "1day",
+        "4h",
+        "1h",
+        "15min",
+        "5min",
+        "1min"
+      ],
+      "observed_frames": [],
+      "twelve_data_requests": 1,
+      "python_snapshot_lag_in_candles": null,
+      "python_recomputed": false,
+      "python_analysis_status": "NOT_RUN_BY_DESIGN",
+      "python_evaluations": 0,
+      "python_history_profile": null,
+      "native_candle_sources": {},
+      "python_native_frames_used": [],
+      "python_computed_at_utc": null
+    }
+  },
+  "displayed_bands": [
+    {
+      "side": "support",
+      "low": 162.62555,
+      "high": 162.62555
+    },
+    {
+      "side": "resistance",
+      "low": 162.75106,
+      "high": 162.78262
+    },
+    {
+      "side": "resistance",
+      "low": 162.78743,
+      "high": 162.80393
+    }
+  ],
+  "report_body": "## ドル円 東京・アジア市場｜2026-12-30 13:30 JST版\n\n**採用価格は162.66円。** 13:31開始の確定1分足終値。市場は営業中。実行開始13:32:37、価格取得13:33:15（JST）。\n\n### 午前の実測\n\n- **08:30版との比較（prior_report_comparison）** 実採用足08:28〜13:31 JSTで **−7.7 pips**。高値162.80円、安値162.63円、値幅17.3 pips。\n- **固定窓 08:30〜13:30 JST（完了）** −6.2 pips。高値162.80円（12:27）、安値162.63円（13:23）、値幅17.3 pips。\n\n### 朝の水準への反応と午後の観測価格帯\n\n- **朝の支持162.66円は外す。** 10:02開始の1分足で接触して終値で下抜け、10:03開始足も再接触後の終値は水準を下回った。13:23には162.63円まで下落し、13:31開始足の終値も丸め前の支持を下回った。午後は13:23の実測安値162.63円を支持の観測水準とする。反発は未確認。\n- **朝の抵抗162.79円は単独水準から外し、新しい抵抗帯に含める。** 12:13開始の1分足で接触して終値で上抜け、12:14開始足も再接触後の終値は水準を上回った。12:27に162.80円を付けた後、13:31開始足は朝の抵抗を下回った。朝の支持・抵抗とも役割転換は未確認。\n- **観測価格帯A｜該当あり。** 新規抵抗は162.75〜162.78円と162.79〜162.80円。前者は09:10・09:30・09:55・10:45・11:00、後者は12:25・12:45開始の確定5分足の局所高値の集まり。支持の該当帯はなし。\n- **観測価格帯B｜該当あり。** 抵抗162.75〜162.78円。12月29日23:25〜30日08:25 JSTの観測で5件、60分以内の反応値幅の中央値は4.9 pips。支持の該当帯はなし。\n\n12:27開始の採用足を使った過去の参考分析では、日足は上昇、1時間足はレンジ。午後時点の過去実現値幅の統計は応答に含まれなかった。\n\n### ファンダメンタルズ・横断市場\n\n- **日本・欧州序盤** 財務省は本日19:00 JSTに11月27日〜12月28日分の為替介入実績を公表予定。欧州序盤の主要指標は、取得した経済カレンダーとEurostatの公表予定から確認できなかった。 genui{\"citation\":{\"refs\":[\"turn230311208search0\",\"turn308759190search0\"]}}\n- **先物** 12月30日10:45 JST開始の保存5分足で、WTI 78.49ドル、S&P 500先物7,463.50、NASDAQ 100先物28,107.75、米ドル建て日経225先物61,315。 [Yahoo Finance](https://finance.yahoo.com/)\n- **金利** 米国債は12月29日観測の2年4.85％・10年5.07％。日本国債は12月25日観測の2年1.892％・10年2.765％。 [米財務省](https://home.treasury.gov/resource-center/data-chart-center/interest-rates) [財務省](https://www.mof.go.jp/jgbs/reference/interest_rate/index.htm)\n\nTFX日次 2026-12-28 取引数量 19,598枚 建玉残高 358,815枚\n\nTFX週次 2026-12-22 売り 357,351枚 買い 120,309枚\n\n両系列とも12月29日公表。照合基準は12月30日13:30 JST。 [TFX日次](https://www.tfx.co.jp/kawase/document/PRT-010-CSV-003-20261228.CSV) [TFX週次](https://www.click365.jp/resorces/doc/weekly_sellbuy.xls)\n\n### 監査\n\nMCP 1回。全11セクションでプロファイル・スナップショットID・採用1分足が一致。外部価格要求は1分足1件、追加は5分足・15分足・4時間足とも0件。採用足は固定窓の最終足より2分後で、採用足の開始から取得まで2分15秒。Pythonは仕様どおり0回（`NOT_RUN_BY_DESIGN`）、履歴プロファイルは `null`。新規Python分析での上位足使用はなし。08:30版はアーカイブから参照できた。",
+  "execution_started_at": "2026-12-30T13:32:37+09:00"
+}

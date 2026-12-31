@@ -1,0 +1,1 @@
+{"source":"Twelve Data","symbol":"USD/JPY","interval":"1h","timezone":"Asia/Tokyo","fetched_at":"2026-12-31T16:20:43.241243+00:00","partition":"2027-01","data":{"status":"ok","values":[{"datetime":"2027-01-01 00:00:00","open":"162.79416","high":"162.8066","low":"162.71729","close":"162.79755"}]}}
